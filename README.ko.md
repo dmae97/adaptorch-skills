@@ -38,7 +38,20 @@ python -m unittest -v examples.test_shipping.WithRates
 | MissingRates | 0 | 요금표가 없어 유일한 테스트를 건너뜀 |
 | WithRates | 0 | 일반 배송비가 500센트인지 확인하고 통과 |
 
-첫 실행은 `OK (skipped=1)`로 끝나. 여기서 배송비 검증이 끝났다고 말하면 근거가 부족해. 두 번째 실행에서도 특급 배송비는 확인하지 않았어. [자동 검사](https://github.com/dmae97/adaptorch-skills/actions/workflows/check.yml)는 이 두 결과와 문서 링크, 스킬 목록을 확인해. 에이전트의 실제 응답은 모델과 환경에 따라 달라질 수 있어.
+첫 실행은 `OK (skipped=1)`로 끝나. 여기서 배송비 검증이 끝났다고 말하면 근거가 부족해. 두 번째 실행에서도 특급 배송비는 확인하지 않았어.
+
+### 배송비를 1센트 틀리게 바꾸면?
+
+[오류 재현 예제](examples/one_cent.py)는 실행 중 메모리에서만 반환값에 1센트를 더해. 저장소 파일은 그대로 유지돼.
+
+```sh
+python -m examples.one_cent -v MissingRates
+python -m examples.one_cent -v WithRates
+```
+
+첫 명령은 오류가 있어도 테스트를 건너뛰어 종료 코드 0을 반환해. 두 번째는 `501 != 500`으로 실패하고 종료 코드 1을 반환해. 두 번째 실패는 의도한 결과야.
+
+에이전트에게 어떤 실행이 오류를 잡았고 그 이유가 무엇인지 물어봐. [자동 검사](https://github.com/dmae97/adaptorch-skills/actions/workflows/check.yml)는 네 가지 실행 결과와 문서 링크, 스킬 목록을 확인해. 에이전트의 실제 응답은 모델과 환경에 따라 달라질 수 있어.
 
 ## 상황별 사용법
 

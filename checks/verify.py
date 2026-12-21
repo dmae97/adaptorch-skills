@@ -39,18 +39,28 @@ def main():
                 require((ROOT / target).is_file(), target)
         for skill in names:
             require("skills/" + skill + "/SKILL.md" in readme, skill)
-    for test, skipped in [("MissingRates", True), ("WithRates", False)]:
+    for module, test, expected in [
+        ("unittest", "examples.test_shipping.MissingRates", "skip"),
+        ("unittest", "examples.test_shipping.WithRates", "pass"),
+        ("examples.one_cent", "MissingRates", "skip"),
+        ("examples.one_cent", "WithRates", "failure"),
+    ]:
         result = subprocess.run(
-            [sys.executable, "-m", "unittest", "-v", "examples.test_shipping." + test],
+            [sys.executable, "-m", module, "-v", test],
             cwd=ROOT, capture_output=True, text=True, timeout=15, check=False,
         )
         output = result.stderr + result.stdout
-        print(test, result.returncode, output, sep="\n")
-        require(result.returncode == 0 and "Ran 1 test" in output, test)
-        require(("OK (skipped=1)" in output) == skipped, test)
-        require(("rate table missing" in output) == skipped, test)
-        require(skipped or ("... ok" in output and output.strip().endswith("OK")), test)
-    print("Validated five skills, both READMEs and both shipping outcomes.")
+        print(module, test, expected, result.returncode, output, sep="\n")
+        require("Ran 1 test" in output, test)
+        require(result.returncode == (1 if expected == "failure" else 0), test)
+        if expected == "skip":
+            require("rate table missing" in output and "OK (skipped=1)" in output, test)
+        elif expected == "pass":
+            require("... ok" in output and output.strip().endswith("OK"), test)
+        else:
+            require("AssertionError: 501 != 500" in output, test)
+            require("FAILED (failures=1)" in output, test)
+    print("Validated five skills, both READMEs and four shipping outcomes.")
 
 
 if __name__ == "__main__":

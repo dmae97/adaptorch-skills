@@ -39,7 +39,21 @@ Both commands exit successfully. The first reports `OK (skipped=1)` because the 
 
 > The first run skipped the only test. Once the rate table was supplied, the standard-rate check passed. Express shipping remains untested.
 
-This is a small, reproducible example. [CI](https://github.com/dmae97/adaptorch-skills/actions/workflows/check.yml) checks both outcomes, the skill index and the documentation. The example measures the test runner's behavior. Agent responses can vary.
+### Now make it wrong by one cent
+
+The [second example](examples/one_cent.py) adds a one-cent error in memory for the duration of each command. Your checkout stays unchanged.
+
+```sh
+python -m examples.one_cent -v MissingRates
+python -m examples.one_cent -v WithRates
+```
+
+| Same bug, different fixture | Exit | Evidence |
+| --- | --- | --- |
+| No rates available | 0 | `OK (skipped=1)` even with the bug |
+| Rates loaded | 1 | `AssertionError: 501 != 500` |
+
+The second failure is intentional. Ask your agent which run could catch the bug and why. [CI](https://github.com/dmae97/adaptorch-skills/actions/workflows/check.yml) checks all four outcomes, the skill index and the documentation. This exercise measures the test runner's behavior. Agent responses can vary.
 
 ## Pick the right skill
 
