@@ -1,0 +1,4 @@
+interface:
+  display_name: "Verify a fix"
+  short_description: "Check which tests exercised the current change"
+  default_prompt: "Use $adaptorch-verify to check whether the latest tests cover my current diff and report skips."

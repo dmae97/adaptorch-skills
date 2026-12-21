@@ -1,0 +1,21 @@
+# AdaptOrch Skills
+
+> Check what a coding agent tested, review pull requests and schedule dependent changes. Local checks need no AdaptOrch account.
+
+## Skills
+
+- [adaptorch-verify](https://github.com/dmae97/adaptorch-skills/blob/main/skills/adaptorch-verify/SKILL.md): Verify a fix against the current Git revision and actual test results. Use for skipped, filtered, empty or stale runs, 테스트 검증 and 수정 확인. Skip test authoring and whole-PR reviews.
+- [adaptorch-pr-guard](https://github.com/dmae97/adaptorch-skills/blob/main/skills/adaptorch-pr-guard/SKILL.md): Review a pull request or base-to-head diff for missing tests, sensitive changes and evidence gaps before merge. Use for PR review or 병합 전 검토. Skip title edits, merging and local test reruns.
+- [using-adaptorch](https://github.com/dmae97/adaptorch-skills/blob/main/skills/using-adaptorch/SKILL.md): Choose a starting AdaptOrch skill when the user asks which workflow fits or wants a minimal check. Use for 스킬 선택. For a clear verification, PR, planning or comparison request, go directly to that skill.
+- [adaptorch-dag-plan](https://github.com/dmae97/adaptorch-skills/blob/main/skills/adaptorch-dag-plan/SKILL.md): Plan parallel tasks, file conflicts, dependency cycles and integration order before assigning agents. Use for migrations and refactors with shared outputs, 작업 분배, 병렬 계획. Skip standalone coding or DAG theory.
+- [adaptorch-synthesize](https://github.com/dmae97/adaptorch-skills/blob/main/skills/adaptorch-synthesize/SKILL.md): Compare competing claims or design alternatives against supplied sources. Use for an evidence-based second opinion, 장애 원인 대조 or 설계안 비교. Skip shopping, generic summaries and routine verification.
+
+## Reproduce and inspect
+
+- [Install and test](https://github.com/dmae97/adaptorch-skills#reproduce-it): A skipped test can hide a one-cent error.
+- [한국어](https://github.com/dmae97/adaptorch-skills/blob/main/README.ko.md): 설치, 재현 예제와 권한.
+- [Local unittest adapter](https://github.com/dmae97/adaptorch-skills/blob/main/docs/check-run.md): Requires a trusted Git checkout.
+- [Evidence contract](https://github.com/dmae97/adaptorch-skills/blob/main/docs/evidence.md): Classify supplied observations.
+- [Planning contract](https://github.com/dmae97/adaptorch-skills/blob/main/docs/plan.md): Shared paths, dependencies and limits.
+- [Selection evaluation](https://github.com/dmae97/adaptorch-skills/blob/main/docs/selection.md): Sample and limitations.
+- [License](https://github.com/dmae97/adaptorch-skills/blob/main/LICENSE): Installation and use permitted. Redistribution restricted.

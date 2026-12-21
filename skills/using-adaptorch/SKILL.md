@@ -1,6 +1,6 @@
 ---
 name: using-adaptorch
-description: Choose a local evidence check before declaring a fix complete, planning dependent changes, or preparing a pull request. Use for “verify with AdaptOrch”, “검증해 줘” and similar requests.
+description: Choose a starting AdaptOrch skill when the user asks which workflow fits or wants a minimal check. Use for 스킬 선택. For a clear verification, PR, planning or comparison request, go directly to that skill.
 ---
 
 # Pick the smallest useful check

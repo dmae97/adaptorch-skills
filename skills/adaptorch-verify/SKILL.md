@@ -1,6 +1,6 @@
 ---
 name: adaptorch-verify
-description: Check a proposed fix against the current Git diff and fresh test evidence before claiming success. Use for completion checks, skipped or stale test results, 테스트 검증, and 변경 확인.
+description: Verify a fix against the current Git revision and actual test results. Use for skipped, filtered, empty or stale runs, 테스트 검증 and 수정 확인. Skip test authoring and whole-PR reviews.
 ---
 
 # Verify a completion claim locally
@@ -36,3 +36,20 @@ description: Check a proposed fix against the current Git diff and fresh test ev
 Include the revision and exact command when known. Match the user's language.
 If the user asks for a receipt, use a documented, installed runner only with approval.
 Otherwise provide a written summary. Never invent a receipt, a sandbox or a signature.
+
+## Optional local helper
+
+For an authorized Python unittest project, a separate, reviewed checkout of
+[AdaptOrch Skills](https://github.com/dmae97/adaptorch-skills) includes
+`tools/check_run.py`. The skills installer does not install Python helpers.
+From the target Git working directory, use the absolute path of the reviewed
+helper with a dotted case name instead of rerunning a test twice.
+
+```sh
+python /path/to/adaptorch-skills/tools/check_run.py tests.test_shipping.Shipping.test_rate
+```
+
+Check the JSON verdict. Exit 0 covers only observed tests, 1 indicates a failed
+assertion, and 2 does not support a pass. Check which behavior the assertions
+exercise. If the helper is unavailable, use the project's approved runner directly.
+Never install, upload or execute a downloaded helper automatically.

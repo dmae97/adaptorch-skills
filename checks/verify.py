@@ -1,4 +1,4 @@
-"""Validate published metadata and exercise the two README commands offline."""
+"""Validate the skill package and run the four documented checks offline."""
 
 import json
 import re
@@ -31,7 +31,7 @@ def main():
     require(len(grouped) == len(names) == 5 and set(grouped) == names, "skill index")
     for path in ["plugin.json", ".codex-plugin/plugin.json"]:
         meta = json.loads((ROOT / path).read_text(encoding="utf-8"))
-        require(meta["name"] == "adaptorch-skills" and meta["version"] == "1.0.0", path)
+        require(meta["name"] == "adaptorch-skills" and meta["version"] == "1.1.0", path)
     for path in ["README.md", "README.ko.md"]:
         readme = (ROOT / path).read_text(encoding="utf-8")
         for target in re.findall(r"\]\(([^)]+)\)", readme):
@@ -39,6 +39,9 @@ def main():
                 require((ROOT / target).is_file(), target)
         for skill in names:
             require("skills/" + skill + "/SKILL.md" in readme, skill)
+    for file in (ROOT / "skills").glob("*/*"):
+        require(file.name in {"SKILL.md", "agents"} and not file.is_symlink(), file)
+    subprocess.run([sys.executable, "checks/catalog.py"], cwd=ROOT, check=True)
     for module, test, expected in [
         ("unittest", "examples.test_shipping.MissingRates", "skip"),
         ("unittest", "examples.test_shipping.WithRates", "pass"),
@@ -47,10 +50,14 @@ def main():
     ]:
         result = subprocess.run(
             [sys.executable, "-m", module, "-v", test],
-            cwd=ROOT, capture_output=True, text=True, timeout=15, check=False,
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
         )
         output = result.stderr + result.stdout
-        print(module, test, expected, result.returncode, output, sep="\n")
+        print(f"{module} {test}: expected {expected}, exit {result.returncode}")
         require("Ran 1 test" in output, test)
         require(result.returncode == (1 if expected == "failure" else 0), test)
         if expected == "skip":

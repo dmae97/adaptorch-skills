@@ -1,0 +1,4 @@
+interface:
+  display_name: "Compare claims"
+  short_description: "Weigh conflicting explanations against approved sources"
+  default_prompt: "Use $adaptorch-synthesize to compare the two explanations using only the sources I provide."

@@ -6,3 +6,5 @@ __pycache__/
 .cursor/
 .claude/
 skills-lock.json
+node_modules/
+.ruff_cache/

@@ -2,16 +2,74 @@ name: Check skills
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
+  workflow_dispatch:
+concurrency:
+  group: skills-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
+env:
+  PYTHONUTF8: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
 jobs:
   check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
+    name: Tests and examples (${{ matrix.os }}, Python ${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: '3.10'
+          - os: windows-latest
+            python: '3.13'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Verify skill metadata, documentation and demo outcomes
-        run: python3 checks/verify.py
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Check public metadata and four shipping outcomes
+        run: python checks/verify.py
+      - name: Run mandatory tests and reject missing or skipped cases
+        run: python checks/suite.py
+      - name: Observe a passing test in the actual checkout
+        run: python tools/check_run.py examples.test_shipping.WithRates
+      - name: Check dependency scheduling
+        run: python tools/plan.py --input examples/tasks.json
+
+  install:
+    name: Install the five skills in disposable agent projects
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --prefix checks/installer --ignore-scripts --no-audit --no-fund
+      - name: Validate metadata and compare installed files byte for byte
+        run: node checks/installer/smoke.mjs
+
+  required:
+    name: All required checks
+    needs: [check, install]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Reject incomplete or unsuccessful jobs
+        shell: bash
+        env:
+          TESTS: ${{ needs.check.result }}
+          INSTALL: ${{ needs.install.result }}
+        run: |
+          printf 'Tests and examples %s\nInstall checks %s\n' "$TESTS" "$INSTALL" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$TESTS" == success && "$INSTALL" == success ]]

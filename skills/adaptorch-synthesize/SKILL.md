@@ -1,6 +1,6 @@
 ---
 name: adaptorch-synthesize
-description: Compare competing explanations or risky design decisions against original evidence when the user explicitly requests a second opinion or hosted cross-check.
+description: Compare competing claims or design alternatives against supplied sources. Use for an evidence-based second opinion, 장애 원인 대조 or 설계안 비교. Skip shopping, generic summaries and routine verification.
 ---
 
 # Compare claims with permission

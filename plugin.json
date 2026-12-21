@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "adaptorch-skills",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Inspect changes, plan dependent work and check what actually ran before reporting completion.",
   "author": { "name": "ClassicMate" },
   "homepage": "https://adaptorch.com",

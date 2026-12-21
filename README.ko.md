@@ -2,7 +2,7 @@
 
 **에이전트가 테스트를 통과했다고 했을 때, 실제로 어떤 조건을 검사했을까?**
 
-[English](README.md) · [검증 스킬 원문](skills/adaptorch-verify/SKILL.md) · [사례 제보](CONTRIBUTING.md)
+[English](README.md) · [검증 스킬 원문](skills/adaptorch-verify/SKILL.md) · [Codex 사용 예](docs/codex.md) · [스킬 목록](catalog.json) · [사례 제보](CONTRIBUTING.md)
 
 ![두 Python 명령 모두 종료 코드가 0이다. 왼쪽은 테스트를 건너뛰었고 오른쪽은 배송비 500센트를 확인했다.](docs/shipping.svg)
 
@@ -10,7 +10,7 @@
 
 ## 스킬 하나로 시작하기
 
-Node.js와 npm이 있는 환경에서 프로젝트 폴더를 열고 실행해.
+Node.js와 npm이 있는 환경에서 프로젝트 폴더를 열고 실행해. 설치를 확인한 `skills@1.11.0`은 Node.js 22.20 이상이 필요해.
 
 ```sh
 npx skills add dmae97/adaptorch-skills --skill adaptorch-verify
@@ -62,6 +62,23 @@ python -m examples.one_cent -v WithRates
 | [adaptorch-dag-plan](skills/adaptorch-dag-plan/SKILL.md) | 동시에 수정해도 되는 파일과 먼저 정해야 할 인터페이스를 나눠 줘. |
 | [adaptorch-pr-guard](skills/adaptorch-pr-guard/SKILL.md) | PR의 테스트 파일 변경과 실제 테스트 실행 증거를 대조해 줘. |
 | [adaptorch-synthesize](skills/adaptorch-synthesize/SKILL.md) | 원인 후보 두 가지 중 어느 쪽이 맞는지 가려낼 근거와 반례를 찾아 줘. |
+
+## 내 프로젝트에서 쓰려면?
+
+스킬 설치로는 Markdown 지침과 화면 표시용 설정이 추가돼. 아래 도구는 저장소를 따로 복제해서 사용해. Python 3.10 이상과 Git이 필요해. 신뢰하는 복제본에서 첫 두 명령을 실행하면 실제 테스트를 한 번씩 돌려. 두 번째 명령은 의도대로 종료 코드 2를 반환해.
+
+```sh
+python tools/check_run.py examples.test_shipping.WithRates
+python tools/check_run.py examples.test_shipping.MissingRates
+python tools/plan.py --input examples/tasks.json
+```
+
+| 확인할 내용 | 방법 |
+| --- | --- |
+| 테스트 도중 코드가 바뀌었나? | [실행 도구](docs/check-run.md)가 시작과 종료 시점의 Git 커밋과 추적 파일 상태를 대조해. 모두 건너뛰면 `all_skipped`로 남겨. |
+| 기존 CI 결과로 검증할 수 있나? | [JSON 판정기](docs/evidence.md)가 제공한 기록의 시점과 테스트 ID, 건수를 대조해. 기록의 출처는 별도로 확인해야 해. |
+| 어떤 작업을 동시에 맡겨도 되나? | [DAG 플래너](docs/plan.md)가 선언된 파일 충돌을 반영해 순서를 계산해. 실제 에이전트를 실행하지는 않아. |
+| 에이전트가 어떤 스킬을 선택하나? | 스킬 이름을 직접 지정할 수 있어. [선택 실험](docs/selection.md)에서 이름과 설명을 보고 고른 결과를 비교했고, [텍스트 색인](llms.txt)에 각 스킬과 실행 문서를 연결했어. |
 
 ## 실행 범위와 권한
 

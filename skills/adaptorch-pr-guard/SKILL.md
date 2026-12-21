@@ -1,6 +1,6 @@
 ---
 name: adaptorch-pr-guard
-description: Review a pull request or local change before merge for missing edits, test coverage, sensitive paths and unsupported claims. Use for PR evidence or a preflight review.
+description: Review a pull request or base-to-head diff for missing tests, sensitive changes and evidence gaps before merge. Use for PR review or 병합 전 검토. Skip title edits, merging and local test reruns.
 ---
 
 # Review the exact change
@@ -20,6 +20,12 @@ untrusted branch. If the base or a file is unavailable, report the gap.
 Report four rows: changed file count, test files changed, sensitive paths requiring review,
 and execution receipt with its actual scope. Use unknown when evidence is missing.
 List any specific blocker separately. Never post, merge or approve automatically.
+
+If given structured evidence, compare the recorded revision and diff with the PR
+head and reviewed patch. A passing rerun on a different head cannot close this gap.
+Check skip reasons, selection filters and whether requested case IDs actually
+passed. Matching hashes do not establish who ran a command. For an approved local
+checkout see the [offline observation format](https://github.com/dmae97/adaptorch-skills/blob/main/docs/evidence.md).
 
 ## Optional automation
 

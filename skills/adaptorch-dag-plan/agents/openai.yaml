@@ -1,0 +1,4 @@
+interface:
+  display_name: "Plan parallel work"
+  short_description: "Order dependent tasks and flag shared file conflicts"
+  default_prompt: "Use $adaptorch-dag-plan to split my change into dependency waves with file ownership."

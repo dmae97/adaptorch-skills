@@ -1,0 +1,4 @@
+interface:
+  display_name: "Choose a check"
+  short_description: "Pick a minimal workflow before starting a review"
+  default_prompt: "Use $using-adaptorch to choose a single check for my current change without running it yet."

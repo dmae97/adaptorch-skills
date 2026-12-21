@@ -1,0 +1,9 @@
+{
+  "max_workers": 3,
+  "tasks": [
+    {"id":"parser","depends_on":[],"duration":3,"reads":["spec.md"],"writes":["src/parser.py"]},
+    {"id":"fixtures","depends_on":[],"duration":1,"reads":["spec.md"],"writes":["tests/data"]},
+    {"id":"audit","depends_on":[],"duration":2,"reads":["src"],"writes":["reports/audit"]},
+    {"id":"integration","depends_on":["parser","fixtures"],"duration":2,"reads":["src","tests"],"writes":[]}
+  ]
+}

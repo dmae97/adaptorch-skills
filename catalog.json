@@ -1,0 +1,48 @@
+{
+  "project": "AdaptOrch Skills",
+  "version": "1.1.0",
+  "repository": "https://github.com/dmae97/adaptorch-skills",
+  "license": "https://github.com/dmae97/adaptorch-skills/blob/main/LICENSE",
+  "skills": [
+    {
+      "name": "adaptorch-verify",
+      "description": "Verify a fix against the current Git revision and actual test results. Use for skipped, filtered, empty or stale runs, 테스트 검증 and 수정 확인. Skip test authoring and whole-PR reviews.",
+      "group": "Check a change",
+      "documentation": "https://github.com/dmae97/adaptorch-skills/blob/main/skills/adaptorch-verify/SKILL.md",
+      "install": "npx skills add dmae97/adaptorch-skills --skill adaptorch-verify",
+      "skill_md_sha256": "da8379fcc314c527689c5d7f536cec0e4c2df3ca7d028f1e75a15ecdfcf58bca"
+    },
+    {
+      "name": "adaptorch-pr-guard",
+      "description": "Review a pull request or base-to-head diff for missing tests, sensitive changes and evidence gaps before merge. Use for PR review or 병합 전 검토. Skip title edits, merging and local test reruns.",
+      "group": "Check a change",
+      "documentation": "https://github.com/dmae97/adaptorch-skills/blob/main/skills/adaptorch-pr-guard/SKILL.md",
+      "install": "npx skills add dmae97/adaptorch-skills --skill adaptorch-pr-guard",
+      "skill_md_sha256": "c98990223c243aed8a56546f4451e4694ed67e0ecd6b40647df1102ea526fd53"
+    },
+    {
+      "name": "using-adaptorch",
+      "description": "Choose a starting AdaptOrch skill when the user asks which workflow fits or wants a minimal check. Use for 스킬 선택. For a clear verification, PR, planning or comparison request, go directly to that skill.",
+      "group": "Plan the work",
+      "documentation": "https://github.com/dmae97/adaptorch-skills/blob/main/skills/using-adaptorch/SKILL.md",
+      "install": "npx skills add dmae97/adaptorch-skills --skill using-adaptorch",
+      "skill_md_sha256": "a971e5357d957bd3dc4deb936af89053c4084d1eb54ca885620e89e701d152bf"
+    },
+    {
+      "name": "adaptorch-dag-plan",
+      "description": "Plan parallel tasks, file conflicts, dependency cycles and integration order before assigning agents. Use for migrations and refactors with shared outputs, 작업 분배, 병렬 계획. Skip standalone coding or DAG theory.",
+      "group": "Plan the work",
+      "documentation": "https://github.com/dmae97/adaptorch-skills/blob/main/skills/adaptorch-dag-plan/SKILL.md",
+      "install": "npx skills add dmae97/adaptorch-skills --skill adaptorch-dag-plan",
+      "skill_md_sha256": "0eeb8f565d01e4de1eb58df1e8a438097c3ea600bba7e0b25a24a1d150de7000"
+    },
+    {
+      "name": "adaptorch-synthesize",
+      "description": "Compare competing claims or design alternatives against supplied sources. Use for an evidence-based second opinion, 장애 원인 대조 or 설계안 비교. Skip shopping, generic summaries and routine verification.",
+      "group": "Compare evidence",
+      "documentation": "https://github.com/dmae97/adaptorch-skills/blob/main/skills/adaptorch-synthesize/SKILL.md",
+      "install": "npx skills add dmae97/adaptorch-skills --skill adaptorch-synthesize",
+      "skill_md_sha256": "bcd73913cf57a9e763d4c8e919ab1c3a15d73c3e88f864237f93a7699d153403"
+    }
+  ]
+}

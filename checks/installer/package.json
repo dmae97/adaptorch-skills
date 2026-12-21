@@ -1,0 +1,8 @@
+{
+  "name": "adaptorch-install-test",
+  "private": true,
+  "dependencies": {
+    "skills": "1.11.0",
+    "yaml": "2.9.1"
+  }
+}

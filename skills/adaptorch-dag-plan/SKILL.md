@@ -1,6 +1,6 @@
 ---
 name: adaptorch-dag-plan
-description: Plan a multi-file implementation, migration or refactor with dependent steps. Identify safe parallel work, ordering constraints and integration checks before dispatch.
+description: Plan parallel tasks, file conflicts, dependency cycles and integration order before assigning agents. Use for migrations and refactors with shared outputs, 작업 분배, 병렬 계획. Skip standalone coding or DAG theory.
 ---
 
 # Plan the work before splitting it
@@ -33,3 +33,14 @@ integration owner waits for both checks. The graph must already include write
 conflicts. A schedule cannot infer them from task IDs. Return the waves, each
 owner's acceptance check and any unresolved dependency. Planning does not authorize
 dispatch, paid calls, merges or deployment.
+
+## Optional schedule check
+
+If a reviewed checkout of [AdaptOrch Skills](https://github.com/dmae97/adaptorch-skills)
+is already available and local execution is authorized, use
+`python /path/to/adaptorch-skills/tools/plan.py --input tasks.json`.
+The helper is separate from the skills install. Provide `reads`, `writes` and
+positive `duration` values in one consistent unit per task. Include generated paths.
+Treat `ownership: unverified` as a request to review file overlap before assigning work.
+The scheduler prioritizes remaining dependency length and separates conflicting
+accesses. A scheduling delay does not create a semantic dependency.

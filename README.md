@@ -2,15 +2,15 @@
 
 **Your agent says the tests passed. Which assertions actually ran?**
 
-[한국어](README.ko.md) · [Try the example](#reproduce-it) · [Read the verification skill](skills/adaptorch-verify/SKILL.md) · [Report a missed check](CONTRIBUTING.md)
+[한국어](README.ko.md) · [Try the example](#reproduce-it) · [Codex workflow](docs/codex.md) · [Skill catalog](catalog.json) · [Report a missed check](CONTRIBUTING.md)
 
 ![Two Python unittest commands exit 0. MissingRates skips the test. WithRates checks the 500-cent shipping rate.](docs/shipping.svg)
 
-Five Markdown skills for coding agents. Start with `adaptorch-verify`. It asks the agent to match a claim to the current Git change, the command it ran, and the behavior the test exercised. Local checks need no AdaptOrch account, API key, or MCP server.
+AdaptOrch Skills helps Codex, Cursor and Claude Code users check test evidence before accepting a fix. Start with [adaptorch-verify](skills/adaptorch-verify/SKILL.md). It asks the agent to match a claim to the current Git change, the command it ran and the behavior the test exercised. Local checks need no AdaptOrch account, API key or MCP server.
 
 ## Install one skill
 
-Run this in your project with Node.js and npm available. Choose the target agent when prompted.
+Run this in your project with Node.js and npm available. Choose the target agent when prompted. The tested installer, `skills@1.11.0`, requires Node.js 22.20 or newer.
 
 ```sh
 npx skills add dmae97/adaptorch-skills --skill adaptorch-verify
@@ -65,9 +65,26 @@ The second failure is intentional. Ask your agent which run could catch the bug 
 | Review a pull request | [adaptorch-pr-guard](skills/adaptorch-pr-guard/SKILL.md) | Changed files, test edits, sensitive paths and execution evidence |
 | Compare two explanations | [adaptorch-synthesize](skills/adaptorch-synthesize/SKILL.md) | Source references, conflicting evidence and an unresolved question |
 
+## How do I check a real run?
+
+From a trusted clone of this repository, try the optional Python 3.10+ tools. They use only the standard library. The first two commands run a test. The second intentionally exits 2.
+
+```sh
+python tools/check_run.py examples.test_shipping.WithRates
+python tools/check_run.py examples.test_shipping.MissingRates
+python tools/plan.py --input examples/tasks.json
+```
+
+| Question | What to inspect |
+| --- | --- |
+| Can a skipped test pass the check? | The [unittest adapter](docs/check-run.md) reports `all_skipped` for this example. It compares the Git revision and tracked state before and after the run. |
+| Can I check a CI report offline? | The [JSON evaluator](docs/evidence.md) compares supplied snapshots, case IDs and counters. The caller is responsible for the source of those observations. |
+| Can two agents edit the same directory? | The [planner](docs/plan.md) separates declared overlapping writes and reads. In the example, the audit waits for the parser. No tasks are launched. |
+| How can my agent choose a skill? | Use the ID explicitly, or let the host select from the available names and descriptions. See the [selection exercise](docs/selection.md), [JSON catalog](catalog.json) and [plain-text navigation](llms.txt). |
+
 ## What runs where
 
-- **Installation** downloads Markdown via the skills CLI. It doesn't install a hook, add a CI workflow or configure a hosted connection. The installer and your agent have their own network and data settings.
+- **Installation** copies skill instructions and UI metadata via the skills CLI. The Python helpers require a separate clone. No hooks, CI workflows or remote connections are installed. The installer and your agent have their own network and data settings.
 - **Local verification** uses your repository's test runner and your agent's existing permissions. Review commands before allowing them. Project tests can read files and use the network. A written summary carries no independent attestation.
 - **Optional integrations** include a read-only [GitHub Action](https://github.com/dmae97/adaptorch-action) example and a comparison workflow for an existing, authorized [AdaptOrch](https://adaptorch.com) connection. Remote work requires explicit approval of the destination, data and budget.
 

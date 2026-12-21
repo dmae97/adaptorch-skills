@@ -1,0 +1,4 @@
+interface:
+  display_name: "Review PR evidence"
+  short_description: "Find missing test evidence and sensitive changes"
+  default_prompt: "Use $adaptorch-pr-guard to review the base-to-head diff and tell me what still needs evidence."
