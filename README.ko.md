@@ -1,0 +1,61 @@
+# AdaptOrch Skills
+
+**에이전트가 테스트를 통과했다고 했을 때, 실제로 어떤 조건을 검사했을까?**
+
+[English](README.md) · [검증 스킬 원문](skills/adaptorch-verify/SKILL.md) · [사례 제보](CONTRIBUTING.md)
+
+![두 Python 명령 모두 종료 코드가 0이다. 왼쪽은 테스트를 건너뛰었고 오른쪽은 배송비 500센트를 확인했다.](docs/shipping.svg)
+
+코딩 에이전트가 현재 Git 변경과 테스트 실행 결과를 대조하도록 돕는 Markdown 스킬 5개를 담았어. 로컬 검증에는 AdaptOrch 계정, API 키, MCP 서버가 필요 없어.
+
+## 스킬 하나로 시작하기
+
+Node.js와 npm이 있는 환경에서 프로젝트 폴더를 열고 실행해.
+
+```sh
+npx skills add dmae97/adaptorch-skills --skill adaptorch-verify
+```
+
+설치할 에이전트를 선택하고 신뢰하는 프로젝트에서 이렇게 요청해 봐.
+
+> adaptorch-verify로 지금 변경한 부분을 확인해 줘. 관련 테스트를 한 번 실행하고, 통과한 항목과 건너뛴 항목, 근거가 부족한 부분을 나눠서 알려 줘.
+
+전체 목록은 `npx skills add dmae97/adaptorch-skills --list`로 볼 수 있어. 전체 설치는 `--list`를 빼고 실행해. Codex는 `-a codex`, Cursor는 `-a cursor` 옵션으로 직접 지정할 수 있어.
+
+## 성공으로 끝난 두 실행의 차이
+
+Git과 Python 3.10 이상이 있으면 빈 폴더에서 [배송비 예제](examples/test_shipping.py)를 실행해 봐. Python 실행 파일이 `python3`라면 명령도 그에 맞춰 바꿔 줘.
+
+```sh
+git clone https://github.com/dmae97/adaptorch-skills.git
+cd adaptorch-skills
+python -m unittest -v examples.test_shipping.MissingRates
+python -m unittest -v examples.test_shipping.WithRates
+```
+
+| 실행 | 종료 코드 | 실제로 확인한 내용 |
+| --- | --- | --- |
+| MissingRates | 0 | 요금표가 없어 유일한 테스트를 건너뜀 |
+| WithRates | 0 | 일반 배송비가 500센트인지 확인하고 통과 |
+
+첫 실행은 `OK (skipped=1)`로 끝나. 여기서 배송비 검증이 끝났다고 말하면 근거가 부족해. 두 번째 실행에서도 특급 배송비는 확인하지 않았어. [자동 검사](https://github.com/dmae97/adaptorch-skills/actions/workflows/check.yml)는 이 두 결과와 문서 링크, 스킬 목록을 확인해. 에이전트의 실제 응답은 모델과 환경에 따라 달라질 수 있어.
+
+## 상황별 사용법
+
+| 스킬 | 요청 예시 |
+| --- | --- |
+| [using-adaptorch](skills/using-adaptorch/SKILL.md) | 지금 작업을 확인하는 데 꼭 필요한 검사만 골라 줘. |
+| [adaptorch-verify](skills/adaptorch-verify/SKILL.md) | 마지막 수정 이후 테스트한 항목과 누락된 항목을 구분해 줘. |
+| [adaptorch-dag-plan](skills/adaptorch-dag-plan/SKILL.md) | 동시에 수정해도 되는 파일과 먼저 정해야 할 인터페이스를 나눠 줘. |
+| [adaptorch-pr-guard](skills/adaptorch-pr-guard/SKILL.md) | PR의 테스트 파일 변경과 실제 테스트 실행 증거를 대조해 줘. |
+| [adaptorch-synthesize](skills/adaptorch-synthesize/SKILL.md) | 원인 후보 두 가지 중 어느 쪽이 맞는지 가려낼 근거와 반례를 찾아 줘. |
+
+## 실행 범위와 권한
+
+- 설치 도구는 스킬을 내려받아. 자동 실행 훅, GitHub 워크플로, 원격 MCP 연결은 별도로 설정해야 해. 설치 도구와 에이전트의 네트워크 정책은 각각 적용돼.
+- 에이전트는 사용자가 허용한 권한으로 프로젝트 명령을 실행해. 테스트가 파일이나 네트워크에 접근할 수 있으니 신뢰하는 코드만 실행해. 요약문만으로 독립 검증 여부를 입증할 수는 없어.
+- [GitHub Action](https://github.com/dmae97/adaptorch-action) 예제는 읽기 전용이야. [AdaptOrch](https://adaptorch.com) 원격 비교를 사용하려면 전송 대상과 자료, 비용 한도를 먼저 승인해야 해.
+
+비슷한 사례가 있다면 [재현 방법](CONTRIBUTING.md)을 남겨 줘. 고객 코드와 로그 원문은 올리지 말아 줘.
+
+[사용 조건](LICENSE)에 따라 개인과 조직 내부에서 설치 및 사용할 수 있어. 다른 사람에게 소개할 때는 파일 재배포 없이 저장소 링크를 공유해 줘.

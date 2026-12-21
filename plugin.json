@@ -1,0 +1,11 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "adaptorch-skills",
+  "version": "1.0.0",
+  "description": "Inspect changes, plan dependent work and check what actually ran before reporting completion.",
+  "author": { "name": "ClassicMate" },
+  "homepage": "https://adaptorch.com",
+  "repository": "https://github.com/dmae97/adaptorch-skills",
+  "license": "SEE LICENSE IN LICENSE",
+  "keywords": ["testing", "verification", "code-review", "git"]
+}

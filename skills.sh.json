@@ -1,0 +1,18 @@
+{
+  "$schema": "https://skills.sh/schemas/skills.sh.schema.json",
+  "notGrouped": "bottom",
+  "groupings": [
+    {
+      "title": "Check a change",
+      "skills": ["adaptorch-verify", "adaptorch-pr-guard"]
+    },
+    {
+      "title": "Plan the work",
+      "skills": ["using-adaptorch", "adaptorch-dag-plan"]
+    },
+    {
+      "title": "Compare evidence",
+      "skills": ["adaptorch-synthesize"]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "name": "adaptorch-skills",
+  "version": "1.0.0",
+  "description": "Plan a change and check its diff, tests and PR evidence locally.",
+  "skills": "./skills/"
+}
