@@ -64,7 +64,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: dmae97/adaptorch-action@b03971bf0d35348b168fc7e35ef63479f9b4a0a3
+      - uses: dmae97/adaptorch-action@c8bcd1cc6c83ce5db1b02e47ec523c36a85567c4
         with:
           comment-on-pr: 'false'
 ```
