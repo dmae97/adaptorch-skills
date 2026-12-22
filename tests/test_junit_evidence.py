@@ -141,7 +141,7 @@ class JUnitEvidenceTests(unittest.TestCase):
         code_usage, res_usage = _run_cli("--unknown")
         self.assertEqual((code_usage, res_usage["reason"]), (2, "usage"))
 
-    def test_documented_flows_pass_the_test_commands_exit_code(self) -> None:
+    def test_documented_flows_keep_the_exit_code_and_a_clean_checkout(self) -> None:
         # After the second snapshot, `$?` is the snapshot's own status, so a failed run reads as 0.
         documents = [*sorted(ROOT.glob("skills/*/SKILL.md")), *sorted(ROOT.glob("docs/*.md"))]
         flows = {path: text for path in documents if "--exit-code" in (text := path.read_text("utf-8"))}
@@ -149,3 +149,8 @@ class JUnitEvidenceTests(unittest.TestCase):
         for path, text in flows.items():
             with self.subTest(document=path.relative_to(ROOT).as_posix()):
                 self.assertNotRegex(text, r"--exit-code[ =]+[\"']?\$\?")
+                # A report or snapshot inside the checkout is untracked, and that blocks the snapshot.
+                block = next(b for b in re.findall(r"```sh\n(.*?)```", text, re.DOTALL) if "--exit-code" in b)
+                paths = re.findall(r"(?:--junit(?:xml)?|--recorded|--current|>)[ =]+(\S+)", block)
+                self.assertEqual(len(paths), 6)
+                self.assertEqual([path for path in paths if not path.startswith('"$OUT/')], [])

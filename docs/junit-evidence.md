@@ -7,19 +7,25 @@ Use `tools/junit_evidence.py` to turn a JUnit XML report from `pytest`, `vitest`
 ## Usage
 
 Capture Git snapshots immediately before and after executing your approved test command
-once using `tools/check_run.py --snapshot-only`:
+once using `tools/check_run.py --snapshot-only`. Run the whole block in one shell:
 
 ```sh
-python tools/check_run.py --snapshot-only > before.json
-pytest --junitxml=report.xml
+OUT=$(mktemp -d)
+python tools/check_run.py --snapshot-only > "$OUT/before.json"
+pytest --junitxml="$OUT/report.xml" examples/test_shipping.py
 EXIT=$?
-python tools/check_run.py --snapshot-only > after.json
+python tools/check_run.py --snapshot-only > "$OUT/after.json"
 python tools/junit_evidence.py \
-  --junit report.xml \
-  --recorded before.json \
-  --current after.json \
+  --junit "$OUT/report.xml" \
+  --recorded "$OUT/before.json" \
+  --current "$OUT/after.json" \
   --exit-code "$EXIT"
 ```
+
+In a clean checkout of this repository the result is `inconclusive` / `coverage_gap` (exit 2),
+because one of the two shipping tests is skipped. Keep all three files outside the checkout.
+An untracked file inside it blocks the snapshot, and the adapter then returns
+`invalid` / `invalid_snapshot`.
 
 Add `--requested-id` (repeatable) or `--requested-ids-file` (JSON array or newline list)
 to require specific case IDs in the passing set. Add `--include-observation` to include
@@ -48,7 +54,10 @@ with `missing_count: 1` (exit 2).
 - `<!DOCTYPE` and `<!ENTITY` declarations are rejected before XML parsing (`unsafe_xml`).
 - Each `<testcase>` is counted once using precedence `error > failure > skipped > passed`.
 - Leaf suite headers (`tests`, `failures`, `errors`, `skipped`) are cross-checked against
-  actual child elements so truncated reports fail closed (`inconsistent_junit`).
+  actual child elements so truncated reports fail closed (`inconsistent_junit`). pytest 9.1
+  and 9.2 also count subtests in `tests`, so a suite that uses `subTest` gets the same answer.
+- A runner can leave skipped tests out of its report. `cargo nextest` does this with ignored
+  tests. Name such a case with `--requested-id` and the adapter reports it as missing.
 - Failure messages, stack traces, and source paths are never echoed in JSON output.
 - Exit codes match `tools/evidence.py`: `0` pass, `1` assertion failure, `2` inconclusive,
   environment error, or invalid input.

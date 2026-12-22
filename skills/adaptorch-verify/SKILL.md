@@ -56,14 +56,17 @@ Never install, upload or execute a downloaded helper automatically.
 
 For non-unittest runners (`pytest`, `vitest`, `jest`, `go`, `cargo`) that emit JUnit XML,
 capture a Git snapshot before and after the run using `--snapshot-only` and pass the XML
-to `tools/junit_evidence.py`:
+to `tools/junit_evidence.py`. Replace the `pytest` line with the approved test command and
+run the whole block in one shell. Keep the report and both snapshots outside the checkout:
+an untracked file there makes the second snapshot unusable.
 
 ```sh
-python /path/to/adaptorch-skills/tools/check_run.py --snapshot-only > /tmp/before.json
-pytest --junitxml=report.xml  # your approved test command, run once
+OUT=$(mktemp -d)
+python /path/to/adaptorch-skills/tools/check_run.py --snapshot-only > "$OUT/before.json"
+pytest --junitxml="$OUT/report.xml"
 EXIT=$?
-python /path/to/adaptorch-skills/tools/check_run.py --snapshot-only > /tmp/after.json
-python /path/to/adaptorch-skills/tools/junit_evidence.py --junit report.xml --recorded /tmp/before.json --current /tmp/after.json --exit-code "$EXIT"
+python /path/to/adaptorch-skills/tools/check_run.py --snapshot-only > "$OUT/after.json"
+python /path/to/adaptorch-skills/tools/junit_evidence.py --junit "$OUT/report.xml" --recorded "$OUT/before.json" --current "$OUT/after.json" --exit-code "$EXIT"
 ```
 
 See the [JUnit XML adapter guide](https://github.com/dmae97/adaptorch-skills/blob/main/docs/junit-evidence.md)
