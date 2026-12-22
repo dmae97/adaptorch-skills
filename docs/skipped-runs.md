@@ -38,7 +38,7 @@ We checked each of these on the same tests.
 | Go | `-v` prints `--- SKIP`. `-json` emits a `skip` event. |
 | Cargo | `cargo test -- --include-ignored` runs the test. It then fails and exits 101. |
 
-If the runner's JUnit XML lists the skipped case, the [JUnit adapter](junit-evidence.md) in this repository reports `inconclusive` instead of a pass. The reports from pytest, Vitest, jest-junit and go-junit-report do. `cargo nextest` leaves ignored tests out, so name the case with `--requested-id` there. To have your coding agent do this reading for you, install [adaptorch-verify](../skills/adaptorch-verify/SKILL.md).
+If the runner's JUnit XML lists the skipped case, the [JUnit adapter](junit-evidence.md) in this repository reports `inconclusive` instead of a pass. The reports from pytest, Vitest, jest-junit and go-junit-report do. `cargo nextest` leaves ignored tests out by default. From 0.9.143 on, `report-skipped = "ignored"` in the `junit` section of its profile lists them. In older versions, name the case with `--requested-id`. To have your coding agent do this reading for you, install [adaptorch-verify](../skills/adaptorch-verify/SKILL.md).
 
 ## The test files
 

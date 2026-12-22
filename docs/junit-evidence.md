@@ -58,7 +58,8 @@ with `missing_count: 1` (exit 2).
   also counts subtests in `tests` (seen in 9.0.2, 9.1.1 and 9.2.0). A suite that uses `subTest`
   then returns `invalid` / `inconsistent_junit` even when every test passed.
 - A runner can leave skipped tests out of its report. `cargo nextest` does this with ignored
-  tests. Name such a case with `--requested-id` and the adapter reports it as missing.
+  tests unless its profile sets `report-skipped = "ignored"` (0.9.143 or later). Name such a
+  case with `--requested-id` and the adapter reports it as missing.
 - Failure messages, stack traces, and source paths are never echoed in JSON output.
 - Exit codes match `tools/evidence.py`: `0` pass, `1` assertion failure, `2` inconclusive,
   environment error, or invalid input.

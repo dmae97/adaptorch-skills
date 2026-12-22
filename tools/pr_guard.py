@@ -165,7 +165,7 @@ _CREDENTIAL_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("gitlab-token", re.compile(r"\bglpat-[0-9A-Za-z_-]{20,}\b")),
     (
         "db-uri-password",
-        re.compile(r"\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis)://[^:\s/]+:[^@\s]{8,}@"),
+        re.compile(r"\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis)://[^:\s/]+:[^@\s]{8,2048}@"),
     ),
 )
 
@@ -265,7 +265,8 @@ def _run_git(workspace: Path, args: list[str]) -> subprocess.CompletedProcess[by
 
 
 def _read_bounded_git_diff(workspace: Path, range_args: list[str]) -> tuple[bytes, bool]:
-    cmd = ["git", *_GIT_SAFE_CONFIG, "diff", "--no-color", "--no-ext-diff", *range_args]
+    flags = ["--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"]
+    cmd = ["git", *_GIT_SAFE_CONFIG, "diff", *flags, *range_args]
     try:
         proc = subprocess.Popen(
             cmd,
@@ -406,6 +407,22 @@ def _parse_submodules_raw_z(data: bytes) -> set[str]:
     return submodules
 
 
+def _unquote_git_path(text: str) -> str:
+    """Undo the quotes that Git puts around a name with a quote, a backslash or a control character."""
+    if len(text) < 2 or text[0] != '"' or text[-1] != '"':
+        return text
+    escapes = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, "\\": 92, '"': 34}
+    out = bytearray()
+    for octal, char, plain in re.findall(r'\\(?:([0-7]{3})|(.))|([^\\]+)', text[1:-1]):
+        if octal:
+            out.append(int(octal, 8))
+        elif char in escapes:
+            out.append(escapes[char])
+        else:
+            out += (plain or char).encode("utf-8")
+    return out.decode("utf-8", errors="replace")
+
+
 def _inspect_added_lines(
     raw_diff: bytes,
     secret_files: set[str],
@@ -427,7 +444,8 @@ def _inspect_added_lines(
             continue
         # File headers end at the first hunk. After it, "+++ x" is an added line "++ x".
         if not in_hunk and line.startswith("+++ "):
-            target = line[4:].removesuffix("\t")  # Git ends a name that holds a space with a tab
+            # Git ends a name that holds a space with a tab.
+            target = _unquote_git_path(line[4:].removesuffix("\t"))
             if target == "/dev/null":
                 current_file = ""
                 skip_current = True
@@ -447,7 +465,7 @@ def _inspect_added_lines(
                     if pattern.search(added_text):
                         findings.append(SecretFinding(rule_name, current_file, line_no))
             line_no += 1
-        elif line.startswith(" "):
+        elif in_hunk and not line.startswith(("-", "\\")):  # a blank context line can lack its space
             line_no += 1
     return findings
 

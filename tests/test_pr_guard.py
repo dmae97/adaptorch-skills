@@ -7,10 +7,11 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
-from tools.pr_guard import GuardError, analyze_repo, validate_git_ref, verify_receipt
+from tools.pr_guard import _CREDENTIAL_RULES, GuardError, analyze_repo, validate_git_ref, verify_receipt
 
 SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "pr_guard.py"
 
@@ -173,6 +174,62 @@ class PrGuardTests(unittest.TestCase):
             [(f["file"], f["line"]) for f in payload["secret_alerts"]],
             [("notes.txt", 1), ("notes.txt", 3)],
         )
+
+    def test_git_settings_do_not_change_what_is_scanned(self) -> None:
+        (self.cwd / "keep.py").write_text(
+            "import pathlib, sys\n"
+            "text = pathlib.Path(sys.argv[1]).read_text(encoding='utf-8')\n"
+            "print('\\n'.join(line for line in text.splitlines() if 'sk-' not in line))\n",
+            encoding="utf-8",
+        )
+        (self.cwd / ".gitattributes").write_text("*.py diff=short\n", encoding="utf-8")
+        lines = [f"a{n} = {n}" for n in range(12)]
+        lines[6:6] = ["", ""]
+        target = self.cwd / "src" / "alpha" / "mod.py"
+        target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        self.git("add", ".")
+        self.commit("base with blank lines")
+        self.git("checkout", "-qb", "feat-settings")
+        # A program that shortens the text, prefixes for Git 2.45 or later, blank lines without their space.
+        self.git("config", "diff.short.textconv", f'"{Path(sys.executable).as_posix()}" -I keep.py')
+        self.git("config", "diff.srcPrefix", "old/")
+        self.git("config", "diff.dstPrefix", "new/")
+        self.git("config", "diff.suppressBlankEmpty", "true")
+        lines[4] = "a4 = 40"
+        lines[9] = 'KEY = "' + "sk" + "-proj-" + ("A" * 24) + '"'
+        target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        self.git("add", ".")
+        self.commit("key below blank lines")
+
+        payload, code = analyze_repo(self.cwd, base_ref="main", include_paths=True)
+        self.assertEqual((code, payload["status"]), (1, "BLOCKED"))
+        self.assertEqual(
+            [(f["file"], f["line"]) for f in payload["secret_alerts"]], [("src/alpha/mod.py", 10)]
+        )
+
+    @unittest.skipIf(os.name == "nt", "Windows does not allow this file name")
+    def test_a_quoted_file_name_is_reported_as_it_is(self) -> None:
+        self.git("checkout", "-qb", "feat-quotes")
+        synthetic = "sk" + "-proj-" + ("A" * 24)
+        (self.cwd / 'say "caf\u00e9"\t1').mkdir()
+        for name in ("key.py", ".env"):
+            (self.cwd / 'say "caf\u00e9"\t1' / name).write_text(f'K = "{synthetic}"\n', encoding="utf-8")
+        self.git("add", ".")
+        self.commit("quoted names")
+
+        payload, code = analyze_repo(self.cwd, base_ref="main", include_paths=True)
+        self.assertEqual(code, 1)
+        self.assertEqual(
+            sorted((f["rule"], f["file"]) for f in payload["secret_alerts"]),
+            [("api-key-sk", 'say "caf\u00e9"\t1/key.py'), ("sensitive-file", 'say "caf\u00e9"\t1/.env')],
+        )
+
+    def test_a_long_line_of_database_addresses_is_scanned_quickly(self) -> None:
+        rule = dict(_CREDENTIAL_RULES)["db-uri-password"]
+        self.assertTrue(rule.search(f"postgres://app:{'x' * 1500}@db/app"))
+        started = time.monotonic()
+        self.assertIsNone(rule.search("redis://a:" * 20_000))
+        self.assertLess(time.monotonic() - started, 8)
 
     def test_evidence_matching_and_stale_head(self) -> None:
         self.git("checkout", "-qb", "feat-ev")

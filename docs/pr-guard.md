@@ -37,7 +37,7 @@ Useful flags:
 
 The advisor runs 7 transparent structural checks:
 
-1. `secret-hygiene` — open-source credential regex scan on added lines plus sensitive file names (`.env`, `*.pem`, `*.key`, `*secrets*`, `*credentials*`).
+1. `secret-hygiene` — credential regex scan on added lines plus sensitive file names (`.env`, `*.pem`, `*.key`, `*secrets*`, `*credentials*`).
 2. `diff-scope` — PR size bucket and optional `--max-pr-size` gate.
 3. `test-coverage-touch` — warns when source files change with no test files touched or with net test-line deletions alongside source edits.
 4. `ci-workflow-touch` — warns on `.github/workflows/*.yml`, `action.yml`, and CI config edits.
