@@ -205,3 +205,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(
             cli("--input", "-", raw=encode(observation(counts=counts(0))))[0], 2
         )
+
+    def test_utf8_bom_accepted(self):
+        bom_raw = b"\xef\xbb\xbf" + encode(observation())
+        self.assertEqual(evaluate(bom_raw)["verdict"], "pass")

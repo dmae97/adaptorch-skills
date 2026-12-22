@@ -76,8 +76,11 @@ python tools/plan.py --input examples/tasks.json
 | 확인할 내용 | 방법 |
 | --- | --- |
 | 테스트 도중 코드가 바뀌었나? | [실행 도구](docs/check-run.md)가 시작과 종료 시점의 Git 커밋과 추적 파일 상태를 대조해. 모두 건너뛰면 `all_skipped`로 남겨. |
+| pytest·vitest·jest·Go·Cargo XML도 확인할 수 있나? | [JUnit XML 어댑터](docs/junit-evidence.md)가 `--snapshot-only` 스냅샷과 함께 보고서를 안전하게 파싱해 판정해. |
 | 기존 CI 결과로 검증할 수 있나? | [JSON 판정기](docs/evidence.md)가 제공한 기록의 시점과 테스트 ID, 건수를 대조해. 기록의 출처는 별도로 확인해야 해. |
-| 어떤 작업을 동시에 맡겨도 되나? | [DAG 플래너](docs/plan.md)가 선언된 파일 충돌을 반영해 순서를 계산해. 실제 에이전트를 실행하지는 않아. |
+| API 키 없이 로컬 PR diff를 점검할 수 있나? | [로컬 PR 가드](docs/pr-guard.md)가 변경 규모, 테스트 수정, 민감/CI 경로, 자격 증명 패턴, `--evidence` 최신성을 오프라인으로 확인해. |
+| 어떤 작업을 동시에 맡겨도 되나? | [DAG 플래너](docs/plan.md)가 파일 충돌, CPM 임계 경로, 충돌 클리크 하한, 중복 의존성, 토폴로지, 비동기 타임라인을 계산해. 실제 에이전트를 실행하지는 않아. |
+| 두 가설의 근거가 정말 독립적인가? | [주장 대조기](docs/synthesize.md)가 동일 모델·파생 출처를 하나로 묶고 판별 실험이 필요한 경쟁 가설을 표시해. |
 | 에이전트가 어떤 스킬을 선택하나? | 스킬 이름을 직접 지정할 수 있어. [선택 실험](docs/selection.md)에서 이름과 설명을 보고 고른 결과를 비교했고, [텍스트 색인](llms.txt)에 각 스킬과 실행 문서를 연결했어. |
 
 ## 실행 범위와 권한

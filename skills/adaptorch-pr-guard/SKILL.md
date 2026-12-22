@@ -27,6 +27,22 @@ Check skip reasons, selection filters and whether requested case IDs actually
 passed. Matching hashes do not establish who ran a command. For an approved local
 checkout see the [offline observation format](https://github.com/dmae97/adaptorch-skills/blob/main/docs/evidence.md).
 
+## Optional local helper
+
+If a reviewed checkout of [AdaptOrch Skills](https://github.com/dmae97/adaptorch-skills)
+is available, run the read-only local advisor to inspect diff size, test-file touches,
+CI/sensitive paths, credential patterns, module blast radius, and optional `--evidence`
+freshness against `HEAD` without uploading source code or calling any API:
+
+```sh
+python /path/to/adaptorch-skills/tools/pr_guard.py --repo . --base origin/main
+```
+
+By default, file paths are omitted from output so summaries remain safe to share. Pass
+`--include-paths` only for private local review, or `--working-tree` for uncommitted
+changes. See the [local PR guard guide](https://github.com/dmae97/adaptorch-skills/blob/main/docs/pr-guard.md).
+This check inspects structure only and never proves correctness or authorizes a merge.
+
 ## Optional automation
 
 Look for an existing AdaptOrch step in all workflow YAML files, including

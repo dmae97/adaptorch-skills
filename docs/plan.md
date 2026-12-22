@@ -48,8 +48,10 @@ dependency bound. If audit must examine the new parser, add parser to its
   paths of 1–255 characters. Use a directory name without a trailing slash
   to cover its whole subtree. No globs, absolute paths, empty components,
   dot segments, trailing periods, control characters or surrounding whitespace.
-  The comparison folds case, converts backslashes to slashes and normalizes Unicode
-  to NFC. A parent path overlaps descendants. Siblings may run together.
+  The comparison normalizes Unicode to NFC before and after case folding and
+  converts backslashes to slashes. A parent path overlaps descendants. Siblings
+  may run together.
+- Non-integer JSON numbers (`NaN`, `Infinity`, floats) are rejected at parse time.
 - Use `[]` to explicitly declare no accesses of that kind. Omitting either field
   sets `ownership` to `unverified` and lists affected IDs in `missing_declarations`.
   The planner checks the paths supplied and treats missing sets as empty for the
@@ -58,12 +60,18 @@ dependency bound. If audit must examine the new parser, add parser to its
   resources or implicit ordering constraints.
 - A valid input returns exit 0 with `waves`, `max_workers`, `ownership`,
   `missing_declarations`, `conflict_delays`, `critical_path_lower_bound`,
-  `planned_duration` and `dispatched` set to false. Each delay names the first
-  blocker seen for a candidate and its one-based wave. Capacity limits can
-  stop consideration early, so the list does not enumerate every conflict.
-- Invalid plan data returns exit 2 and a JSON `error` without a partial schedule.
-  A dependency cycle includes a `cycle` witness from prerequisite to dependent,
-  repeating the first ID at the end. No source paths are included in errors.
+  `planned_duration`, `dispatched` set to false, plus:
+  - `topology`: `parallel`, `sequential`, `hierarchical`, or `hybrid`
+  - `critical_tasks`, `critical_path`, and per-task CPM `task_metrics` (`earliest_start`, `earliest_finish`, `latest_start`, `latest_finish`, `slack`, `critical`)
+  - `redundant_dependencies`: edges already implied transitively by other prerequisites
+  - `contested_paths` (up to 32) and `lower_bounds` (`dependency`, `work`, `conflict`, `combined`)
+  - `dag_metrics`: `node_count`, `edge_count`, `redundant_edge_count`, `structural_depth`, `asap_width`, `planned_wave_width`, `total_work`, `parallelism_ratio`, `incomparable_conflict_pairs`
+  - `timeline`, `timeline_makespan`, `barrier_overhead`, and `worker_utilization` from a conflict-aware event-driven list schedule
+- Each delay names the first blocker seen for a candidate and its one-based wave.
+  Capacity limits can stop consideration early, so the list does not enumerate every conflict.
+- Invalid plan data or CLI usage returns exit 2 and a JSON `error` without a partial
+  schedule. A dependency cycle includes a `cycle` witness from prerequisite to
+  dependent, repeating the first ID at the end. No source paths are included in errors.
 
 ## Scheduling rule
 
@@ -76,8 +84,20 @@ At each wave, consider tasks whose prerequisites finished in earlier waves.
 Prefer higher ranks, breaking ties by ascending ID. Skip conflicts whenever
 one task writes a path that overlaps another task's reads or writes. Stop filling
 the wave at the worker limit. The wave takes the maximum duration of its members.
-Sum those maxima to get the barrier schedule estimate. This greedy rule can leave
-workers idle and does not guarantee an optimal schedule or actual runtime.
+Sum those maxima to get the barrier schedule estimate.
+
+The planner also computes an event-driven non-barrier `timeline` using priority
+`(-rank, -conflict_degree, id)`. As soon as one task finishes, its worker slot can
+start the highest-priority ready task that does not conflict with currently running
+tasks. `barrier_overhead` equals `planned_duration - timeline_makespan`.
+
+For every normalized path touched by a write, all writers on that path or its
+ancestors form a mutual-exclusion clique, and every pure reader on that chain
+conflicts with every writer in that clique. `lower_bounds.conflict` takes the
+maximum of `sum(writer durations) + max(pure reader duration)` across all chains.
+`lower_bounds.combined` is `max(dependency, work, conflict)`.
+
+These greedy schedules do not guarantee an optimal makespan or actual runtime.
 Confirm each prerequisite's output and acceptance check before starting a dependent.
 
 Run the checks with `python -m unittest discover -s tests -p test_plan.py`.

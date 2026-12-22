@@ -1,0 +1,142 @@
+"""Unit and CLI tests for the safe JUnit XML verification adapter."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.junit_evidence import evaluate_junit, parse_junit
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "tools" / "junit_evidence.py"
+SNAP_A = {"revision": "a" * 40, "diff_sha256": "b" * 64}
+SNAP_B = {"revision": "c" * 40, "diff_sha256": "d" * 64}
+
+
+def _run_cli(*args: str, stdin_bytes: bytes = b"") -> tuple[int, dict[str, object]]:
+    proc = subprocess.run(
+        [sys.executable, "-I", "-B", str(SCRIPT), *args],
+        input=stdin_bytes,
+        capture_output=True,
+        timeout=15,
+        check=False,
+    )
+    if proc.stderr:
+        raise AssertionError(f"Unexpected stderr: {proc.stderr!r}")
+    return proc.returncode, json.loads(proc.stdout)
+
+
+class JUnitEvidenceTests(unittest.TestCase):
+    def test_pass_fail_skip_empty_and_multi_failure(self) -> None:
+        passing = b'<testsuite tests="2" failures="0" errors="0" skipped="0"><testcase classname="pkg" name="a"/><testcase classname="pkg" name="b"/></testsuite>'
+        res = evaluate_junit(passing, recorded=SNAP_A, current=SNAP_A, exit_code=0)
+        self.assertEqual((res["verdict"], res["reason"]), ("pass", "observed_pass"))
+
+        multi_fail = (
+            b'<testsuite tests="1" failures="2" errors="0" skipped="0">'
+            b'<testcase classname="pkg" name="t1">'
+            b'<failure message="secret_value_1">trace_1</failure>'
+            b'<failure message="secret_value_2">trace_2</failure>'
+            b"</testcase></testsuite>"
+        )
+        res_fail = evaluate_junit(multi_fail, recorded=SNAP_A, current=SNAP_A, exit_code=1)
+        self.assertEqual((res_fail["verdict"], res_fail["reason"]), ("fail", "test_failure"))
+        self.assertEqual(res_fail["counts"]["total"], 1)
+        self.assertEqual(res_fail["counts"]["failed"], 1)
+        self.assertNotIn("secret_value", json.dumps(res_fail))
+
+        skipped = b'<testsuite tests="1" skipped="1"><testcase classname="pkg" name="s"><skipped message="no"/></testcase></testsuite>'
+        res_skip = evaluate_junit(skipped, recorded=SNAP_A, current=SNAP_A, exit_code=0)
+        self.assertEqual((res_skip["verdict"], res_skip["reason"]), ("inconclusive", "all_skipped"))
+
+        empty = b'<testsuites><testsuite tests="0"></testsuite></testsuites>'
+        res_empty = evaluate_junit(empty, recorded=SNAP_A, current=SNAP_A, exit_code=0)
+        self.assertEqual((res_empty["verdict"], res_empty["reason"]), ("inconclusive", "no_tests"))
+
+    def test_scoped_requested_ids_and_stale_snapshot(self) -> None:
+        xml = (
+            b'<testsuite tests="2" failures="0" errors="0" skipped="1">'
+            b'<testcase classname="shipping.rates" name="test_standard"/>'
+            b'<testcase classname="shipping.rates" name="test_express"><skipped/></testcase>'
+            b"</testsuite>"
+        )
+        ok = evaluate_junit(
+            xml,
+            recorded=SNAP_A,
+            current=SNAP_A,
+            requested_ids=["shipping.rates.test_standard"],
+            include_observation=True,
+        )
+        self.assertEqual((ok["verdict"], ok["scope"]), ("pass", "requested"))
+        self.assertIn("observation", ok)
+
+        gap = evaluate_junit(
+            xml,
+            recorded=SNAP_A,
+            current=SNAP_A,
+            requested_ids=["shipping.rates.test_express"],
+        )
+        self.assertEqual((gap["verdict"], gap["reason"], gap["missing_count"]), ("inconclusive", "coverage_gap", 1))
+
+        stale = evaluate_junit(xml, recorded=SNAP_A, current=SNAP_B)
+        self.assertEqual((stale["verdict"], stale["reason"]), ("inconclusive", "stale"))
+
+    def test_reject_unsafe_inconsistent_and_oversized_xml(self) -> None:
+        snap_json = json.dumps(SNAP_A)
+        for payload, reason in [
+            (b'<!DOCTYPE foo><testsuite tests="0"/>', "unsafe_xml"),
+            (b'<!ENTITY x "y"><testsuite tests="0"/>', "unsafe_xml"),
+            (b'<testsuite tests="5"><testcase classname="a" name="b"/></testsuite>', "inconsistent_junit"),
+            (b'<testsuite tests="1" failures="0"><testcase classname="a" name="b"><failure/></testcase></testsuite>', "inconsistent_junit"),
+            (b'<testsuite tests="1" failures="1"><testcase classname="a" name="b"/></testsuite>', "inconsistent_junit"),
+            (b"<notjunit/>", "invalid_junit"),
+            (b"x" * (2 * 1024 * 1024 + 1), "too_large"),
+        ]:
+            code, res = _run_cli(
+                "--junit", "-", "--recorded", snap_json, "--current", snap_json, stdin_bytes=payload
+            )
+            self.assertEqual((code, res["verdict"], res["reason"]), (2, "invalid", reason))
+
+    def test_documented_example_and_cli_options(self) -> None:
+        doc = (ROOT / "docs" / "junit-evidence.md").read_text(encoding="utf-8")
+        match = re.search(r"```xml\n(.*?)\n```", doc, re.DOTALL)
+        self.assertIsNotNone(match)
+        assert match is not None
+        xml_bytes = match.group(1).encode("utf-8")
+        counts, all_ids, passed_ids = parse_junit(xml_bytes)
+        self.assertEqual(counts, {"total": 2, "passed": 1, "failed": 0, "skipped": 1, "errors": 0})
+        self.assertEqual(len(all_ids), 2)
+        self.assertEqual(passed_ids, ["shipping.rates.test_standard"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            xml_path = Path(tmp) / "report.xml"
+            ids_path = Path(tmp) / "ids.json"
+            snap_path = Path(tmp) / "snap.json"
+            xml_path.write_bytes(xml_bytes)
+            ids_path.write_text(json.dumps(["shipping.rates.test_standard"]), encoding="utf-8")
+            snap_path.write_text(json.dumps(SNAP_A), encoding="utf-8")
+
+            code_cov, res_cov = _run_cli(
+                "--junit", str(xml_path), "--recorded", str(snap_path), "--current", str(snap_path)
+            )
+            self.assertEqual((code_cov, res_cov["reason"]), (2, "coverage_gap"))
+
+            code_ok, res_ok = _run_cli(
+                "--junit",
+                str(xml_path),
+                "--recorded",
+                str(snap_path),
+                "--current",
+                str(snap_path),
+                "--requested-ids-file",
+                str(ids_path),
+            )
+            self.assertEqual((code_ok, res_ok["reason"]), (0, "observed_pass"))
+
+        code_usage, res_usage = _run_cli("--unknown")
+        self.assertEqual((code_usage, res_usage["reason"]), (2, "usage"))

@@ -1,5 +1,7 @@
 """Run named unittest checks in a trusted Git checkout and classify aggregate evidence."""
 
+from __future__ import annotations
+
 import hashlib
 import json
 import os
@@ -10,16 +12,34 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import TracebackType
+from typing import Any, Literal, cast
 
 SCRIPT = Path(__file__).resolve()
-USAGE = "python tools/check_run.py [--include-observation] [--timeout 1..600] module.Class[.test] ..."
+USAGE = (
+    "python tools/check_run.py [--include-observation] [--timeout 1..600] "
+    "module.Class[.test] ... | --snapshot-only"
+)
+_TIMEOUT_RE = re.compile(r"[0-9]{1,3}")
+_OUTCOME_RANK: dict[str, int] = {
+    "pass": 1,
+    "skip": 2,
+    "fail": 3,
+    "unexpected_success": 4,
+    "error": 5,
+}
+_ErrInfo = (
+    tuple[type[BaseException], BaseException, TracebackType]
+    | tuple[None, None, None]
+)
+_OptErrInfo = _ErrInfo | None
 
 
 class Blocked(Exception):
     """A fixed reason code, never a project path or a raw exception."""
 
 
-def git(cwd, *args):
+def git(cwd: Path | None, *args: str) -> bytes:
     return subprocess.run(
         [
             "git",
@@ -39,7 +59,21 @@ def git(cwd, *args):
     ).stdout
 
 
-def snapshot():
+def _check_no_symlink_parents(root: Path, rel_path: Path) -> None:
+    current = root
+    for part in rel_path.parts[:-1]:
+        current = current / part
+        try:
+            info = current.lstat()
+        except FileNotFoundError:
+            return
+        except NotADirectoryError:
+            raise Blocked("unsupported_file") from None
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+            raise Blocked("unsupported_file")
+
+
+def snapshot() -> dict[str, str]:
     # Hash actual tracked bytes as well as the index. No Git diff driver, textconv
     # or clean filter is needed. Staging the same worktree contents changes the ID.
     root = Path(os.fsdecode(git(None, "rev-parse", "--show-toplevel").rstrip(b"\r\n")))
@@ -50,6 +84,7 @@ def snapshot():
     index = git(root, "ls-files", "-v", "--stage", "-z")
     digest = hashlib.sha256(index)
     remaining = 512 * 1024 * 1024
+    open_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     for entry in index.split(b"\0"):
         if not entry:
             continue
@@ -59,63 +94,171 @@ def snapshot():
             raise Blocked("conflict")
         if tag != b"H" or mode not in (b"100644", b"100755"):
             raise Blocked("unsupported_index")
-        path = root / os.fsdecode(name)
+        rel_path = Path(os.fsdecode(name))
+        if rel_path.is_absolute() or ".." in rel_path.parts:
+            raise Blocked("unsupported_file")
+        _check_no_symlink_parents(root, rel_path)
+        path = root / rel_path
         try:
             info = path.lstat()
         except FileNotFoundError:
             digest.update(b"missing\0")
             continue
+        except NotADirectoryError:
+            raise Blocked("unsupported_file") from None
         if not stat.S_ISREG(info.st_mode) or not path.resolve().is_relative_to(root):
             raise Blocked("unsupported_file")
         content = hashlib.sha256()
-        with path.open("rb") as handle:
+        try:
+            fd = os.open(path, open_flags)
+        except OSError:
+            raise Blocked("unsupported_file") from None
+        try:
+            fd_info = os.fstat(fd)
+            if not stat.S_ISREG(fd_info.st_mode):
+                raise Blocked("unsupported_file")
+            handle = os.fdopen(fd, "rb")
+        except BaseException:
+            os.close(fd)
+            raise
+        with handle:
             while chunk := handle.read(131072):
                 remaining -= len(chunk)
                 if remaining < 0:
                     raise Blocked("snapshot_limit")
                 content.update(chunk)
-        digest.update(b"file\0" + info.st_mode.to_bytes(4, "big") + content.digest())
+        digest.update(
+            b"file\0" + (fd_info.st_mode & 0xFFFFFFFF).to_bytes(4, "big") + content.digest()
+        )
     return {"revision": revision, "diff_sha256": digest.hexdigest()}
 
 
-class Result(unittest.TestResult):
-    passed = 0
+def _iter_cases(suite: unittest.TestSuite) -> list[unittest.TestCase]:
+    cases: list[unittest.TestCase] = []
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            cases.extend(_iter_cases(item))
+        else:
+            cases.append(item)
+    return cases
 
-    def addSuccess(self, test):
-        self.passed += 1
+
+class Result(unittest.TestResult):
+    """Track one highest-severity outcome per leaf test case plus fixture events."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.outcomes: dict[int, str] = {}
+        self.fixture_errors = 0
+        self.fixture_skips = 0
+
+    def _record(self, test: unittest.TestCase, outcome: str) -> None:
+        key = id(test)
+        current = self.outcomes.get(key)
+        if current is None or _OUTCOME_RANK[outcome] > _OUTCOME_RANK[current]:
+            self.outcomes[key] = outcome
+
+    def addSuccess(self, test: unittest.TestCase) -> None:
+        self._record(test, "pass")
         super().addSuccess(test)
 
+    def addFailure(self, test: unittest.TestCase, err: _ErrInfo) -> None:
+        self._record(test, "fail")
+        super().addFailure(test, err)
 
-def worker(path, selectors):
+    def addError(self, test: unittest.TestCase, err: _ErrInfo) -> None:
+        if isinstance(cast(object, test), unittest.TestCase):
+            self._record(test, "error")
+        else:
+            self.fixture_errors += 1
+        super().addError(test, err)
+
+    def addSkip(self, test: unittest.TestCase, reason: str) -> None:
+        if isinstance(cast(object, test), unittest.TestCase):
+            self._record(test, "skip")
+        else:
+            self.fixture_skips += 1
+        super().addSkip(test, reason)
+
+    def addExpectedFailure(self, test: unittest.TestCase, err: _ErrInfo) -> None:
+        self._record(test, "skip")
+        super().addExpectedFailure(test, err)
+
+    def addUnexpectedSuccess(self, test: unittest.TestCase) -> None:
+        self._record(test, "unexpected_success")
+        super().addUnexpectedSuccess(test)
+
+    def addSubTest(
+        self,
+        test: unittest.TestCase,
+        subtest: unittest.TestCase,
+        err: _OptErrInfo,
+    ) -> None:
+        if err is not None:
+            exc_type = err[0]
+            if exc_type is not None and issubclass(exc_type, unittest.SkipTest):
+                self._record(test, "skip")
+            elif exc_type is not None and issubclass(exc_type, test.failureException):
+                self._record(test, "fail")
+            else:
+                self._record(test, "error")
+        super().addSubTest(test, subtest, err)
+
+
+def worker(path: Path, selectors: list[str]) -> int:
     sys.path.insert(0, os.getcwd())
     suites = [unittest.TestLoader().loadTestsFromName(name) for name in selectors]
     sizes = [suite.countTestCases() for suite in suites]
     if any(sizes) and not all(sizes):
         return 2  # An empty selector must not disappear behind a passing one.
+    cases = [case for suite in suites for case in _iter_cases(suite)]
+    if len({case.id() for case in cases}) != len(cases):
+        return 2  # Overlapping selectors must not inflate test counts.
+    expected_total = sum(sizes)
     result = Result()
     unittest.TestSuite(suites).run(result)
+    if result.unexpectedSuccesses or "unexpected_success" in result.outcomes.values():
+        return 2
+
+    passed = sum(1 for value in result.outcomes.values() if value == "pass")
+    failed = sum(1 for value in result.outcomes.values() if value == "fail")
+    errors = sum(1 for value in result.outcomes.values() if value == "error")
+    skipped = sum(1 for value in result.outcomes.values() if value == "skip")
+
+    if result.fixture_errors > 0:
+        unaccounted = max(0, expected_total - len(result.outcomes))
+        if unaccounted > 0:
+            errors += unaccounted
+            total = expected_total
+        else:
+            errors += result.fixture_errors
+            total = passed + failed + skipped + errors
+    elif result.fixture_skips > 0 and len(result.outcomes) < expected_total:
+        skipped += expected_total - len(result.outcomes)
+        total = expected_total
+    else:
+        if len(result.outcomes) != expected_total or result.testsRun != expected_total:
+            return 2
+        total = expected_total
+
     counts = {
-        "total": result.testsRun,
-        "passed": result.passed,
-        "failed": len(result.failures),
-        "errors": len(result.errors),
-        "skipped": len(result.skipped) + len(result.expectedFailures),
+        "total": total,
+        "passed": passed,
+        "failed": failed,
+        "errors": errors,
+        "skipped": skipped,
     }
-    # Class setup errors and multiple failed subtests can report events rather
-    # than cases. Never manufacture a pass count by subtracting those events.
-    events = result.passed + counts["failed"] + counts["errors"] + counts["skipped"]
-    if (
-        result.unexpectedSuccesses
-        or result.testsRun != sum(sizes)
-        or events != result.testsRun
-    ):
+    if total != passed + failed + skipped + errors:
         return 2
     with path.open("x", encoding="utf-8") as out:
         json.dump(counts, out)
-    return 0 if result.wasSuccessful() else 1
+    return 0 if failed == 0 and errors == 0 else 1
 
 
-def observe(selectors, timeout):
+def observe(
+    selectors: list[str],
+    timeout: int,
+) -> tuple[Literal["completed", "timeout", "unavailable", "error"], int | None, dict[str, int] | None]:
     with tempfile.TemporaryDirectory() as tmp:
         report = Path(tmp).resolve() / "counts.json"
         try:
@@ -151,10 +294,13 @@ def observe(selectors, timeout):
             or report.stat().st_size > 1024
         ):
             return "error", None, None
-        return "completed", run.returncode, json.loads(report.read_bytes())
+        loaded: Any = json.loads(report.read_bytes())
+        if not isinstance(loaded, dict):
+            return "error", None, None
+        return "completed", run.returncode, loaded
 
 
-def abort(verdict, reason):
+def abort(verdict: str, reason: str) -> int:
     print(
         json.dumps(
             {
@@ -163,37 +309,101 @@ def abort(verdict, reason):
                 "scope": None,
                 "counts": None,
                 "missing_count": None,
-            }
+            },
+            sort_keys=True,
         )
     )
     return 2
 
 
-def main(args):
+def parse_args(args: list[str]) -> tuple[bool, bool, int, list[str]] | str:
+    """Parse CLI flags in any order before selectors; return an error reason on invalid usage."""
+    include = False
+    snapshot_only = False
+    timeout_seen = False
+    timeout = 60
+    selectors: list[str] = []
+    idx = 0
+    end_of_flags = False
+
+    while idx < len(args):
+        token = args[idx]
+        if not end_of_flags and token == "--":
+            end_of_flags = True
+            idx += 1
+            continue
+        if not end_of_flags and token.startswith("-"):
+            if token == "--include-observation":
+                if include:
+                    return "usage"
+                include = True
+                idx += 1
+                continue
+            if token == "--snapshot-only":
+                if snapshot_only:
+                    return "usage"
+                snapshot_only = True
+                idx += 1
+                continue
+            if token == "--timeout":
+                if timeout_seen or idx + 1 >= len(args):
+                    return "usage"
+                raw_timeout = args[idx + 1]
+                if not _TIMEOUT_RE.fullmatch(raw_timeout):
+                    return "usage"
+                timeout = int(raw_timeout)
+                timeout_seen = True
+                idx += 2
+                continue
+            if token.startswith("--timeout="):
+                if timeout_seen:
+                    return "usage"
+                raw_timeout = token.split("=", 1)[1]
+                if not _TIMEOUT_RE.fullmatch(raw_timeout):
+                    return "usage"
+                timeout = int(raw_timeout)
+                timeout_seen = True
+                idx += 1
+                continue
+            return "usage"
+        end_of_flags = True
+        selectors.append(token)
+        idx += 1
+
+    if snapshot_only:
+        if include or timeout_seen or selectors:
+            return "usage"
+        return False, True, timeout, []
+
+    if (
+        not 1 <= timeout <= 600
+        or not 1 <= len(selectors) <= 64
+        or any(
+            len(name) > 256 or not all(part.isidentifier() for part in name.split("."))
+            for name in selectors
+        )
+    ):
+        return "usage"
+    if len(set(selectors)) != len(selectors):
+        return "duplicate_selector"
+    return include, False, timeout, selectors
+
+
+def main(args: list[str]) -> int:
     if args in (["-h"], ["--help"]):
         print(USAGE)
         return 0
-    include = args[:1] == ["--include-observation"]
-    if include:
-        args = args[1:]
-    timeout = 60
-    if args[:1] == ["--timeout"]:
-        if len(args) < 2 or not re.fullmatch(r"[0-9]{1,3}", args[1]):
-            return abort("invalid", "usage")
-        timeout, args = int(args[1]), args[2:]
-    if (
-        not 1 <= timeout <= 600
-        or not 1 <= len(args) <= 64
-        or any(
-            len(name) > 256 or not all(part.isidentifier() for part in name.split("."))
-            for name in args
-        )
-    ):
-        return abort("invalid", "usage")
+    parsed = parse_args(args)
+    if isinstance(parsed, str):
+        return abort("invalid", parsed)
+    include, snapshot_only, timeout, selectors = parsed
     try:
+        if snapshot_only:
+            print(json.dumps(snapshot(), sort_keys=True))
+            return 0
         before = snapshot()
-        runner, code, counts = observe(args, timeout)
-        data = {
+        runner, code, counts = observe(selectors, timeout)
+        data: dict[str, Any] = {
             "recorded": before,
             "current": snapshot(),
             "runner": runner,
@@ -217,7 +427,7 @@ def main(args):
         )
         if verdict.returncode not in (0, 1, 2) or not verdict.stdout:
             return abort("environment_error", "evaluator")
-        result = json.loads(verdict.stdout)
+        result: dict[str, Any] = json.loads(verdict.stdout)
         if include and result["verdict"] != "invalid":
             result["observation"] = data
         print(json.dumps(result, sort_keys=True))

@@ -27,3 +27,20 @@ the remaining gap. Never request a provider key in chat or sign in automatically
 4. Return a table of claim, exact source location, supporting or conflicting evidence
    and unresolved risk. Identify which models actually contributed, if known.
    Agreement is not proof. Keep the final decision and release authority with the user.
+
+## Optional local helper
+
+If a reviewed checkout of [AdaptOrch Skills](https://github.com/dmae97/adaptorch-skills)
+is available, run the offline provenance and claim-conflict analyzer on structured JSON:
+
+```sh
+python /path/to/adaptorch-skills/tools/synthesize.py --input claims.json
+```
+
+It collapses derived citations and repeated outputs from the same model into unique
+provenance roots, classifies claims (`corroborated`, `single_source_supported`,
+`secondary_only`, `model_only_unverified`, `contested`, `refuted_by_primary`,
+`unsupported`), rejects provenance cycles, and flags competing hypotheses that still
+lack a discriminating primary source. See the
+[claim synthesis guide](https://github.com/dmae97/adaptorch-skills/blob/main/docs/synthesize.md).
+

@@ -36,7 +36,9 @@ Use `--input -` to read standard input. The example returns `pass`, `observed_pa
 - Set `runner` to `completed`, `timeout`, `unavailable` or `error`. Use the actual integer `exit_code` from 0 to 255. Use `null` for an unknown exit code or unknown counts. A terminated runner that never finished should use `error` or `timeout`.
 - Count each selected case once. `total` equals `passed + failed + skipped + errors`. Use `failed` for failed assertions, `errors` for execution problems and `skipped` for unexercised checks. Filtered tests are outside the selected population. Never count expected failures, retries, skips or unknown outcomes as passes. If the outcomes do not fit this model, supply `counts: null` and omit the ID fields.
 - To check specific cases, set a nonempty `requested_ids` list before examining outcomes and supply `passed_ids` for **all** observed passes. The passed list length must equal `passed`. Both lists use distinct, case-sensitive aliases matching `[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}`. Each list accepts at most 1,000 entries. Avoid paths and personal identifiers. Omit both lists to limit the verdict to the observed run.
-- Input is one UTF-8 JSON object up to 65,536 bytes. Unknown keys, duplicate keys, noninteger numbers and counters outside 0–1,000,000 are invalid.
+- Input is one UTF-8 JSON object (optional BOM accepted) up to 65,536 bytes. Unknown keys, duplicate keys, noninteger numbers and counters outside 0–1,000,000 are invalid.
+
+For runners that emit JUnit XML (`pytest`, `vitest`, `jest`, `go`, `cargo`), use [the JUnit XML adapter](junit-evidence.md) to produce and classify observations against Git snapshots.
 
 ## Reading the result
 

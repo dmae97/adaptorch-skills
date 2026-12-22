@@ -43,4 +43,9 @@ The helper is separate from the skills install. Provide `reads`, `writes` and
 positive `duration` values in one consistent unit per task. Include generated paths.
 Treat `ownership: unverified` as a request to review file overlap before assigning work.
 The scheduler prioritizes remaining dependency length and separates conflicting
-accesses. A scheduling delay does not create a semantic dependency.
+accesses. It also reports CPM slack and `critical_path`, `redundant_dependencies`,
+conflict-clique `lower_bounds` (`dependency`, `work`, `conflict`, `combined`),
+`contested_paths`, `topology` (`parallel`, `sequential`, `hierarchical`, `hybrid`),
+`dag_metrics`, and an event-driven non-barrier `timeline` with `barrier_overhead`
+and `worker_utilization`. A scheduling delay does not create a semantic dependency.
+
