@@ -424,14 +424,18 @@ def _inspect_added_lines(
     current_file = ""
     line_no = 0
     skip_current = False
+    in_hunk = False
 
-    for line in text.splitlines():
+    # splitlines() would also cut an added line at a form feed or a lone carriage return.
+    for line in re.split(r"\r?\n", text):
         if line.startswith("diff --git "):
             current_file = ""
             line_no = 0
             skip_current = False
+            in_hunk = False
             continue
-        if line.startswith("+++ "):
+        # File headers end at the first hunk. After it, "+++ x" is an added line "++ x".
+        if not in_hunk and line.startswith("+++ "):
             target = line[4:].strip()
             if target == "/dev/null":
                 current_file = ""
@@ -443,6 +447,7 @@ def _inspect_added_lines(
         if line.startswith("@@ "):
             match = _HUNK_RE.match(line)
             line_no = int(match.group(1)) if match else 0
+            in_hunk = True
             continue
         if line.startswith("+"):
             if not skip_current and current_file:

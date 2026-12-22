@@ -142,6 +142,23 @@ class PrGuardTests(unittest.TestCase):
         warn_only, warn_code = analyze_repo(self.cwd, base_ref="main", fail_on_secrets=False)
         self.assertEqual((warn_code, warn_only["risk"]), (0, "HIGH"))
 
+    def test_added_lines_that_look_like_file_headers_are_still_scanned(self) -> None:
+        self.git("checkout", "-qb", "feat-lookalike")
+        synthetic = "sk" + "-proj-" + ("A" * 24)
+        (self.cwd / "notes.txt").write_text(
+            f"++ {synthetic}\nplain\npage\f{synthetic}\n", encoding="utf-8"
+        )
+        self.git("add", ".")
+        self.commit("lookalike")
+
+        payload, code = analyze_repo(self.cwd, base_ref="main", include_paths=True)
+        self.assertEqual((code, payload["status"]), (1, "BLOCKED"))
+        self.assertEqual(payload["secret_alert_counts"].get("api-key-sk"), 2)
+        self.assertEqual(
+            [(f["file"], f["line"]) for f in payload["secret_alerts"]],
+            [("notes.txt", 1), ("notes.txt", 3)],
+        )
+
     def test_evidence_matching_and_stale_head(self) -> None:
         self.git("checkout", "-qb", "feat-ev")
         (self.cwd / "src" / "alpha" / "mod.py").write_text("x = 9\n", encoding="utf-8")
