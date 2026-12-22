@@ -1,7 +1,7 @@
 {
   "name": "adaptorch-skills",
   "displayName": "AdaptOrch Skills",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Ask your agent which assertions ran, what was skipped and what is still unchecked. Five skills, no account, no hooks and no MCP server.",
   "author": { "name": "ClassicMate", "url": "https://adaptorch.com" },
   "homepage": "https://adaptorch.com",
