@@ -122,6 +122,21 @@ class PrGuardTests(unittest.TestCase):
         del_checks = {item["name"]: item["status"] for item in del_payload["checks"]}
         self.assertEqual(del_checks["test-coverage-touch"], "WARN")
 
+    def test_top_level_folders_named_a_and_b_keep_their_name(self) -> None:
+        self.git("checkout", "-qb", "feat-folders")
+        for folder in ("a", "b", "c"):
+            (self.cwd / folder).mkdir()
+            (self.cwd / folder / "m.py").write_text("X = 1\n", encoding="utf-8")
+        self.git("add", ".")
+        self.commit("three folders")
+
+        payload, code = analyze_repo(self.cwd, base_ref="main", include_paths=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(payload["paths"], ["a/m.py", "b/m.py", "c/m.py"])
+        self.assertEqual(payload["modules_touched"], ["a", "b", "c"])
+        checks = {item["name"]: item["status"] for item in payload["checks"]}
+        self.assertEqual(checks["module-blast-radius"], "WARN")
+
     def test_secret_detection_redaction_and_sensitive_file(self) -> None:
         self.git("checkout", "-qb", "feat-secret")
         synthetic = "sk" + "-proj-" + ("A" * 24)

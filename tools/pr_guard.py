@@ -307,15 +307,6 @@ def _read_bounded_git_diff(workspace: Path, range_args: list[str]) -> tuple[byte
     return b"".join(chunks), truncated
 
 
-def _normalize_rel_path(raw: str) -> str:
-    text = raw.strip()
-    if text.startswith(("a/", "b/")):
-        text = text[2:]
-    while text.startswith("./"):
-        text = text[2:]
-    return text.lstrip("/")
-
-
 def _is_secret_filename(rel_path: str) -> bool:
     name = Path(rel_path).name.lower()
     if name in _SAFE_ENV_TEMPLATES:
@@ -378,10 +369,10 @@ def _parse_numstat_z(data: bytes) -> list[tuple[str, int, int, bool]]:
         add_raw, del_raw, path_raw = parts
         if path_raw == b"" and idx + 2 < len(tokens):
             # Rename/copy format: add\tdel\t\0old\0new\0
-            rel_path = _normalize_rel_path(tokens[idx + 2].decode("utf-8", errors="replace"))
+            rel_path = tokens[idx + 2].decode("utf-8", errors="replace")
             idx += 3
         else:
-            rel_path = _normalize_rel_path(path_raw.decode("utf-8", errors="replace"))
+            rel_path = path_raw.decode("utf-8", errors="replace")
             idx += 1
         if add_raw == b"-" or del_raw == b"-":
             entries.append((rel_path, 0, 0, True))
@@ -411,7 +402,7 @@ def _parse_submodules_raw_z(data: bytes) -> set[str]:
             path_raw = tokens[idx + 1]
             idx += 2
         if old_mode == b"160000" or new_mode == b"160000":
-            submodules.add(_normalize_rel_path(path_raw.decode("utf-8", errors="replace")))
+            submodules.add(path_raw.decode("utf-8", errors="replace"))
     return submodules
 
 
@@ -436,12 +427,12 @@ def _inspect_added_lines(
             continue
         # File headers end at the first hunk. After it, "+++ x" is an added line "++ x".
         if not in_hunk and line.startswith("+++ "):
-            target = line[4:].strip()
+            target = line[4:].removesuffix("\t")  # Git ends a name that holds a space with a tab
             if target == "/dev/null":
                 current_file = ""
                 skip_current = True
             else:
-                current_file = _normalize_rel_path(target)
+                current_file = target.removeprefix("b/")
                 skip_current = current_file in secret_files
             continue
         if line.startswith("@@ "):
