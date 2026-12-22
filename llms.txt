@@ -16,6 +16,9 @@
 - [한국어](https://github.com/dmae97/adaptorch-skills/blob/main/README.ko.md): 설치, 재현 예제와 권한.
 - [Local unittest adapter](https://github.com/dmae97/adaptorch-skills/blob/main/docs/check-run.md): Requires a trusted Git checkout.
 - [Evidence contract](https://github.com/dmae97/adaptorch-skills/blob/main/docs/evidence.md): Classify supplied observations.
-- [Planning contract](https://github.com/dmae97/adaptorch-skills/blob/main/docs/plan.md): Shared paths, dependencies and limits.
+- [JUnit XML adapter](https://github.com/dmae97/adaptorch-skills/blob/main/docs/junit-evidence.md): Verify pytest, vitest, jest, Go, or Cargo JUnit reports.
+- [Planning contract](https://github.com/dmae97/adaptorch-skills/blob/main/docs/plan.md): Shared paths, CPM, lower bounds, and timeline schedules.
+- [Local PR guard](https://github.com/dmae97/adaptorch-skills/blob/main/docs/pr-guard.md): Read-only diff checks and Zero-Source digest.
+- [Claim synthesis](https://github.com/dmae97/adaptorch-skills/blob/main/docs/synthesize.md): Provenance deduplication and competing claims.
 - [Selection evaluation](https://github.com/dmae97/adaptorch-skills/blob/main/docs/selection.md): Sample and limitations.
 - [License](https://github.com/dmae97/adaptorch-skills/blob/main/LICENSE): Installation and use permitted. Redistribution restricted.

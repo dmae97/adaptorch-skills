@@ -29,14 +29,24 @@ The default output contains only aggregate counts and status fields. For local a
 
 ```sh
 python tools/check_run.py --include-observation examples.test_shipping.WithRates
+python tools/check_run.py --snapshot-only
 ```
+
+Flags (`--include-observation`, `--timeout N`, `--timeout=N`) may appear in any order
+before the test selectors. Duplicate or overlapping selectors (for example, naming both
+a test class and one of its methods) are rejected with exit 2 so counts cannot be
+inflated. Error JSON uses sorted keys matching normal output.
+
+Use `--snapshot-only` before and after an external test runner (such as `pytest`,
+`vitest`, `jest`, `go test`, or `cargo nextest`) to feed the recorded and current
+snapshots into [the JUnit XML adapter](junit-evidence.md).
 
 Pass only the nested observation to [the evaluator](evidence.md) to reproduce the decision against those recorded inputs. Replaying those inputs cannot check the present checkout or identify a trusted issuer. A missing observation means the adapter could not capture a valid pair.
 
 ## Limits
 
 - Each snapshot reads HEAD, the Git index, tracked paths, file modes and actual tracked file bytes. The `diff_sha256` field is a local state fingerprint, not the digest of a textual diff. A change reverted between samples can be invisible.
-- Untracked non-ignored files, conflicts, unsupported entries such as symbolic links or submodules, and snapshots over 512 MiB of tracked content prevent a pass. Do not stage or discard unrelated work to make the check succeed.
+- Untracked non-ignored files, conflicts, unsupported entries such as symbolic links (including symlinked parent directories or paths where a parent directory was replaced by a file) or submodules, and snapshots over 512 MiB of tracked content prevent a pass. Files are opened without following symlinks and verified via `fstat`. Do not stage or discard unrelated work to make the check succeed.
 - Ignored dependencies, external services and environment settings can affect results. The adapter does not capture them. It suppresses test stdout and stderr, but the tests themselves can read data, write files or contact services.
 - The worker uses an isolated Python import path plus the current directory. Timeout is 60 seconds by default, selectable from 1 to 600 seconds for the test process. Git reads have separate limits. A timeout does not prove subprocesses or remote requests stopped.
-- Empty selections, unexpected successes, ambiguous subtest counts and setup errors do not establish a pass. A failed check is never merge or deployment authority.
+- Multiple failing `subTest` assertions inside one case are collapsed to one case-level failure (`test_failure`, exit 1). A `SkipTest` raised in `setUpClass`/`setUpModule` marks the unexecuted cases as skipped (`all_skipped` or `coverage_gap`, exit 2). Fixture errors (`setUpClass`/`tearDownClass`), empty selections, and unexpected successes never produce a pass. A passing check is never merge or deployment authority.

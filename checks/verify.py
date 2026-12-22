@@ -1,46 +1,107 @@
-"""Validate the skill package and run the four documented checks offline."""
+"""Validate the skill package, links, boundary, and four shipping outcomes offline."""
 
+from __future__ import annotations
+
+import importlib.util
 import json
 import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
+_SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
+_SKILL_NAME_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+_FENCE_RE = re.compile(r"(```.*?```|~~~.*?~~~)", re.DOTALL)
+_LINK_RE = re.compile(r"\]\(([^)]+)\)")
 
 
-def require(ok, reason):
+def _load_frontmatter() -> Any:
+    path = Path(__file__).resolve().with_name("frontmatter.py")
+    spec = importlib.util.spec_from_file_location("_adaptorch_frontmatter_verify", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("frontmatter_unavailable")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_FRONTMATTER = _load_frontmatter()
+
+
+def require(ok: object, reason: object) -> None:
     if not ok:
-        raise RuntimeError(reason)
+        raise RuntimeError(str(reason))
 
 
-def main():
-    names = set()
+def check_markdown_links(doc_path: Path, root: Path = ROOT) -> None:
+    """Verify every relative Markdown link (ignoring #fragments and code fences) resolves inside root."""
+    text = doc_path.read_text(encoding="utf-8")
+    stripped = _FENCE_RE.sub("", text)
+    resolved_root = root.resolve()
+    for raw_target in _LINK_RE.findall(stripped):
+        target = raw_target.strip()
+        if not target or target.startswith(("https://", "http://", "mailto:", "#")):
+            continue
+        relative_part = target.split("#", 1)[0]
+        if not relative_part:
+            continue
+        candidate = (doc_path.parent / relative_part).resolve()
+        require(
+            candidate.is_relative_to(resolved_root) and candidate.exists(),
+            f"{doc_path.relative_to(root)} -> {raw_target}",
+        )
+
+
+def main() -> None:
+    names: set[str] = set()
     for file in sorted((ROOT / "skills").glob("*/SKILL.md")):
         doc = file.read_text(encoding="utf-8")
-        start, header, body = doc.split("---\n", 2)
-        fields = dict(line.split(": ", 1) for line in header.strip().splitlines())
+        fields, body = _FRONTMATTER.parse_skill_frontmatter(doc)
         name = fields["name"]
-        require(not start and name == file.parent.name, file)
-        require(re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name), name)
+        require(name == file.parent.name, file)
+        require(_SKILL_NAME_RE.fullmatch(name), name)
         require(0 < len(fields["description"]) <= 1024, name)
         require(0 < len(body.strip().splitlines()) <= 500, name)
+        card_path = file.parent / "agents" / "openai.yaml"
+        require(card_path.is_file(), card_path)
+        card = _FRONTMATTER.parse_openai_yaml(card_path.read_text(encoding="utf-8"))
+        require(bool(card.get("display_name")), card_path)
+        short_desc = card.get("short_description", "")
+        require(25 <= len(short_desc) <= 64, card_path)
+        default_prompt = card.get("default_prompt", "")
+        require(default_prompt.startswith(f"Use ${name} "), card_path)
         names.add(name)
+
     index = json.loads((ROOT / "skills.sh.json").read_text(encoding="utf-8"))
     grouped = [name for group in index["groupings"] for name in group["skills"]]
-    require(len(grouped) == len(names) == 5 and set(grouped) == names, "skill index")
+    require(len(grouped) == len(names) >= 1 and set(grouped) == names, "skill index")
+
+    plugin = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    version = plugin.get("version")
+    require(isinstance(version, str) and _SEMVER_RE.fullmatch(version), "plugin.json version")
     for path in ["plugin.json", ".codex-plugin/plugin.json"]:
         meta = json.loads((ROOT / path).read_text(encoding="utf-8"))
-        require(meta["name"] == "adaptorch-skills" and meta["version"] == "1.1.0", path)
+        require(meta["name"] == "adaptorch-skills" and meta["version"] == version, path)
+
     for path in ["README.md", "README.ko.md"]:
-        readme = (ROOT / path).read_text(encoding="utf-8")
-        for target in re.findall(r"\]\(([^)]+)\)", readme):
-            if not target.startswith(("https://", "#")):
-                require((ROOT / target).is_file(), target)
+        readme_path = ROOT / path
+        check_markdown_links(readme_path, ROOT)
+        readme = readme_path.read_text(encoding="utf-8")
         for skill in names:
             require("skills/" + skill + "/SKILL.md" in readme, skill)
+
+    check_markdown_links(ROOT / "CONTRIBUTING.md", ROOT)
+    for doc_file in sorted((ROOT / "docs").glob("*.md")):
+        check_markdown_links(doc_file, ROOT)
+    for skill_file in sorted((ROOT / "skills").glob("*/SKILL.md")):
+        check_markdown_links(skill_file, ROOT)
+
     for file in (ROOT / "skills").glob("*/*"):
         require(file.name in {"SKILL.md", "agents"} and not file.is_symlink(), file)
+
+    subprocess.run([sys.executable, "checks/boundary.py"], cwd=ROOT, check=True)
     subprocess.run([sys.executable, "checks/catalog.py"], cwd=ROOT, check=True)
     for module, test, expected in [
         ("unittest", "examples.test_shipping.MissingRates", "skip"),
@@ -67,7 +128,7 @@ def main():
         else:
             require("AssertionError: 501 != 500" in output, test)
             require("FAILED (failures=1)" in output, test)
-    print("Validated five skills, both READMEs and four shipping outcomes.")
+    print(f"Validated {len(names)} skills, links, boundary and four shipping outcomes.")
 
 
 if __name__ == "__main__":

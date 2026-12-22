@@ -78,8 +78,11 @@ python tools/plan.py --input examples/tasks.json
 | Question | What to inspect |
 | --- | --- |
 | Can a skipped test pass the check? | The [unittest adapter](docs/check-run.md) reports `all_skipped` for this example. It compares the Git revision and tracked state before and after the run. |
+| Can I check pytest, vitest, jest, Go, or Cargo XML? | The [JUnit XML adapter](docs/junit-evidence.md) verifies suite headers safely and classifies observations against `--snapshot-only` Git snapshots. |
 | Can I check a CI report offline? | The [JSON evaluator](docs/evidence.md) compares supplied snapshots, case IDs and counters. The caller is responsible for the source of those observations. |
-| Can two agents edit the same directory? | The [planner](docs/plan.md) separates declared overlapping writes and reads. In the example, the audit waits for the parser. No tasks are launched. |
+| Can I review a local PR diff without API keys? | The [local PR guard](docs/pr-guard.md) checks diff scope, test touches, CI/sensitive paths, credential patterns, and optional `--evidence` freshness offline. |
+| Can two agents edit the same directory? | The [planner](docs/plan.md) separates overlapping writes and reads, computes CPM slack, conflict-clique lower bounds, redundant edges, topology, and a non-barrier timeline. No tasks are launched. |
+| Do two explanations have independent sources? | The [claim synthesizer](docs/synthesize.md) deduplicates shared model/derived provenance and flags competing hypotheses that lack a discriminating primary source. |
 | How can my agent choose a skill? | Use the ID explicitly, or let the host select from the available names and descriptions. See the [selection exercise](docs/selection.md), [JSON catalog](catalog.json) and [plain-text navigation](llms.txt). |
 
 ## What runs where

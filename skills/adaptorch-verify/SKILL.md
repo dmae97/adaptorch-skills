@@ -53,3 +53,18 @@ Check the JSON verdict. Exit 0 covers only observed tests, 1 indicates a failed
 assertion, and 2 does not support a pass. Check which behavior the assertions
 exercise. If the helper is unavailable, use the project's approved runner directly.
 Never install, upload or execute a downloaded helper automatically.
+
+For non-unittest runners (`pytest`, `vitest`, `jest`, `go`, `cargo`) that emit JUnit XML,
+capture a Git snapshot before and after the run using `--snapshot-only` and pass the XML
+to `tools/junit_evidence.py`:
+
+```sh
+python /path/to/adaptorch-skills/tools/check_run.py --snapshot-only > /tmp/before.json
+# Run your approved test command once with JUnit XML output (e.g. pytest --junitxml=report.xml)
+python /path/to/adaptorch-skills/tools/check_run.py --snapshot-only > /tmp/after.json
+python /path/to/adaptorch-skills/tools/junit_evidence.py --junit report.xml --recorded /tmp/before.json --current /tmp/after.json --exit-code $?
+```
+
+See the [JUnit XML adapter guide](https://github.com/dmae97/adaptorch-skills/blob/main/docs/junit-evidence.md)
+for `--requested-id` scoping and XML safety limits.
+

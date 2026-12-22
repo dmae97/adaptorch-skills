@@ -1,24 +1,30 @@
 """Classify supplied test observations. No runner, repository or network access."""
 
+from __future__ import annotations
+
 import json
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 MAX_BYTES = 65536
 MAX_COUNT = 1_000_000
 MAX_IDS = 1000
-REQUIRED = {"recorded", "current", "runner", "exit_code", "counts"}
-SCOPE = {"requested_ids", "passed_ids"}
-COUNTS = {"total", "passed", "failed", "skipped", "errors"}
+REQUIRED: frozenset[str] = frozenset({"recorded", "current", "runner", "exit_code", "counts"})
+SCOPE: frozenset[str] = frozenset({"requested_ids", "passed_ids"})
+COUNTS: frozenset[str] = frozenset({"total", "passed", "failed", "skipped", "errors"})
+_RUNNERS: frozenset[str] = frozenset({"completed", "timeout", "unavailable", "error"})
+_HEX_RE = re.compile(r"[0-9a-f]+")
+_CASE_ID_RE = re.compile(r"[a-zA-Z0-9_][a-zA-Z0-9_.:-]{0,127}")
 
 
 class Invalid(ValueError):
     """Only constant reason codes are safe to report."""
 
 
-def unique_fields(pairs):
-    result = {}
+def unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
     for key, value in pairs:
         if key in result:
             raise Invalid("duplicate_key")
@@ -26,32 +32,31 @@ def unique_fields(pairs):
     return result
 
 
-def reject_number(_value):
+def reject_number(_value: str) -> Any:
     raise Invalid("invalid_number")
 
 
-def require_snapshot(snapshot):
+def require_snapshot(snapshot: Any) -> dict[str, str]:
     if not isinstance(snapshot, dict) or snapshot.keys() != {"revision", "diff_sha256"}:
         raise Invalid("invalid_snapshot")
+    validated: dict[str, str] = {}
     for field, lengths in (("revision", (40, 64)), ("diff_sha256", (64,))):
         value = snapshot[field]
         if (
             not isinstance(value, str)
             or len(value) not in lengths
-            or not re.fullmatch(r"[0-9a-f]+", value)
+            or not _HEX_RE.fullmatch(value)
             or not value.strip("0")
         ):
             raise Invalid("invalid_snapshot")
+        validated[field] = value
+    return validated
 
 
-def case_ids(values):
+def case_ids(values: Any) -> set[str]:
     if not isinstance(values, list) or len(values) > MAX_IDS:
         raise Invalid("invalid_ids")
-    if any(
-        not isinstance(value, str)
-        or not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.:-]{0,127}", value)
-        for value in values
-    ):
+    if any(not isinstance(value, str) or not _CASE_ID_RE.fullmatch(value) for value in values):
         raise Invalid("invalid_ids")
     ids = set(values)
     if len(ids) != len(values):
@@ -59,14 +64,14 @@ def case_ids(values):
     return ids
 
 
-def classify(data):
+def classify(data: Any) -> dict[str, Any]:
     """Validate all fields before evaluating the current observation."""
     if not isinstance(data, dict) or data.keys() not in (REQUIRED, REQUIRED | SCOPE):
         raise Invalid("invalid_shape")
-    require_snapshot(data["recorded"])
-    require_snapshot(data["current"])
+    recorded = require_snapshot(data["recorded"])
+    current = require_snapshot(data["current"])
     runner = data["runner"]
-    if runner not in ("completed", "timeout", "unavailable", "error"):
+    if not isinstance(runner, str) or runner not in _RUNNERS:
         raise Invalid("invalid_runner")
     code = data["exit_code"]
     if code is not None and (type(code) is not int or not 0 <= code <= 255):
@@ -89,7 +94,7 @@ def classify(data):
             raise Invalid("invalid_scope")
         missing = len(requested - passed)
 
-    def outcome(verdict, reason):
+    def outcome(verdict: str, reason: str) -> dict[str, Any]:
         return {
             "verdict": verdict,
             "reason": reason,
@@ -98,7 +103,7 @@ def classify(data):
             "missing_count": missing if scoped else None,
         }
 
-    if data["recorded"] != data["current"]:
+    if recorded != current:
         return outcome("inconclusive", "stale")
     if runner != "completed":
         return outcome("environment_error", runner)
@@ -121,7 +126,7 @@ def classify(data):
     return outcome("pass", "observed_pass")
 
 
-def invalid(reason):
+def invalid(reason: str) -> dict[str, Any]:
     return {
         "verdict": "invalid",
         "reason": reason,
@@ -131,13 +136,13 @@ def invalid(reason):
     }
 
 
-def evaluate(raw):
+def evaluate(raw: bytes) -> dict[str, Any]:
     """Decode one UTF-8 JSON document and return a data-minimal verdict."""
     if len(raw) > MAX_BYTES:
         return invalid("too_large")
     try:
         obj = json.loads(
-            raw.decode("utf-8"),
+            raw.decode("utf-8-sig"),
             object_pairs_hook=unique_fields,
             parse_float=reject_number,
             parse_constant=reject_number,
@@ -149,7 +154,7 @@ def evaluate(raw):
         return invalid("invalid_json")
 
 
-def main(args):
+def main(args: list[str]) -> int:
     if args in (["--help"], ["-h"]):
         print("usage: python tools/evidence.py --input FILE  (use - for stdin)")
         return 0
@@ -166,7 +171,12 @@ def main(args):
         except OSError:
             result = invalid("read_error")
     print(json.dumps(result, sort_keys=True))
-    return {"pass": 0, "fail": 1}.get(result["verdict"], 2)
+    verdict = result["verdict"]
+    if verdict == "pass":
+        return 0
+    if verdict == "fail":
+        return 1
+    return 2
 
 
 if __name__ == "__main__":

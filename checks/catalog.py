@@ -1,31 +1,46 @@
 """Produce deterministic public pointers from the installable metadata."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 URL = "https://github.com/dmae97/adaptorch-skills"
 
 
-def render(root=ROOT):
+def _load_frontmatter() -> Any:
+    path = Path(__file__).resolve().with_name("frontmatter.py")
+    spec = importlib.util.spec_from_file_location("_adaptorch_frontmatter_catalog", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("frontmatter_unavailable")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_FRONTMATTER = _load_frontmatter()
+
+
+def render(root: Path = ROOT) -> dict[str, str]:
     plugin = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
     codex = json.loads((root / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))
     if (plugin["name"], plugin["version"]) != (codex["name"], codex["version"]):
         raise ValueError("Plugin versions differ")
-    groups = json.loads((root / "skills.sh.json").read_text(encoding="utf-8"))[
-        "groupings"
-    ]
-    rows = []
+    groups = json.loads((root / "skills.sh.json").read_text(encoding="utf-8"))["groupings"]
+    available = {d.name for d in (root / "skills").iterdir() if d.is_dir()}
+    rows: list[dict[str, str]] = []
     for group in groups:
         for name in group["skills"]:
-            if name not in {d.name for d in (root / "skills").iterdir() if d.is_dir()}:
+            if name not in available:
                 raise ValueError("Unknown skill")
             file = root / "skills" / name / "SKILL.md"
             doc = file.read_bytes()
-            header = doc.decode("utf-8").split("---\n", 2)[1]
-            fields = dict(line.split(": ", 1) for line in header.strip().splitlines())
+            fields, _body = _FRONTMATTER.parse_skill_frontmatter(doc.decode("utf-8"))
             if fields["name"] != name:
                 raise ValueError("Skill directory and ID differ")
             rows.append(
@@ -60,7 +75,10 @@ def render(root=ROOT):
         f"- [한국어]({URL}/blob/main/README.ko.md): 설치, 재현 예제와 권한.",
         f"- [Local unittest adapter]({URL}/blob/main/docs/check-run.md): Requires a trusted Git checkout.",
         f"- [Evidence contract]({URL}/blob/main/docs/evidence.md): Classify supplied observations.",
-        f"- [Planning contract]({URL}/blob/main/docs/plan.md): Shared paths, dependencies and limits.",
+        f"- [JUnit XML adapter]({URL}/blob/main/docs/junit-evidence.md): Verify pytest, vitest, jest, Go, or Cargo JUnit reports.",
+        f"- [Planning contract]({URL}/blob/main/docs/plan.md): Shared paths, CPM, lower bounds, and timeline schedules.",
+        f"- [Local PR guard]({URL}/blob/main/docs/pr-guard.md): Read-only diff checks and Zero-Source digest.",
+        f"- [Claim synthesis]({URL}/blob/main/docs/synthesize.md): Provenance deduplication and competing claims.",
         f"- [Selection evaluation]({URL}/blob/main/docs/selection.md): Sample and limitations.",
         f"- [License]({URL}/blob/main/LICENSE): Installation and use permitted. Redistribution restricted.",
     ]
@@ -70,15 +88,15 @@ def render(root=ROOT):
     }
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true", help="Update checked-in files")
     args = parser.parse_args()
     for name, text in render().items():
         file = ROOT / name
         if args.write:
-            file.write_bytes(text.encode())
-        elif not file.is_file() or file.read_bytes() != text.encode():
+            file.write_bytes(text.encode("utf-8"))
+        elif not file.is_file() or file.read_bytes() != text.encode("utf-8"):
             raise SystemExit(
                 f"{name} has drifted. Run python checks/catalog.py --write"
             )

@@ -88,6 +88,24 @@ class ScheduleTests(unittest.TestCase):
                     cost = sum(max(durations[n] for n in wave) for wave in waves)
                     self.assertEqual(cost, result["planned_duration"])
                     self.assertGreaterEqual(cost, longest)
+                    bounds = result["lower_bounds"]
+                    self.assertEqual(bounds["dependency"], longest)
+                    self.assertLessEqual(bounds["work"], bounds["combined"])
+                    self.assertLessEqual(bounds["conflict"], bounds["combined"])
+                    self.assertLessEqual(bounds["combined"], result["timeline_makespan"])
+                    timeline = result["timeline"]
+                    self.assertEqual(len(timeline), len(ids))
+                    by_task = {item["task"]: item for item in timeline}
+                    for src, dst in links:
+                        self.assertLessEqual(by_task[src]["end"], by_task[dst]["start"])
+                    for item in timeline:
+                        self.assertTrue(1 <= item["worker"] <= workers)
+                        self.assertEqual(item["end"] - item["start"], durations[item["task"]])
+                    for left, right in itertools.combinations(timeline, 2):
+                        if left["worker"] == right["worker"]:
+                            self.assertTrue(
+                                left["end"] <= right["start"] or right["end"] <= left["start"]
+                            )
 
     def test_priority_and_reconsidering_newly_ready_tasks(self):
         rows = [
@@ -222,6 +240,87 @@ class ScheduleTests(unittest.TestCase):
             result["conflict_delays"],
             [{"wave": 1, "task": "audit", "blocked_by": "parser"}],
         )
+
+    def test_cpm_and_redundant_dependencies(self):
+        rows = [
+            task("a", duration=2, reads=[], writes=["src/a"]),
+            task("b", "a", duration=5, reads=[], writes=["src/b"]),
+            task("c", "a", duration=1, reads=[], writes=["src/c"]),
+            task("d", "a", "b", "c", duration=3, reads=[], writes=["src/d"]),
+        ]
+        result = plan({"tasks": rows, "max_workers": 2})
+        self.assertEqual(result["critical_tasks"], ["a", "b", "d"])
+        self.assertEqual(result["critical_path"], ["a", "b", "d"])
+        self.assertEqual(result["task_metrics"]["c"]["slack"], 4)
+        self.assertFalse(result["task_metrics"]["c"]["critical"])
+        self.assertEqual(result["redundant_dependencies"], [{"from": "a", "to": "d"}])
+        self.assertEqual(result["topology"], "hybrid")
+        self.assertEqual(result["dag_metrics"]["redundant_edge_count"], 1)
+
+    def test_conflict_clique_lower_bound_and_timeline(self):
+        rows = [
+            task("w1", duration=3, reads=[], writes=["src"]),
+            task("w2", duration=4, reads=[], writes=["src/sub/a.py"]),
+            task("w3", duration=2, reads=[], writes=["src/sub"]),
+            task("r1", duration=5, reads=["src/sub/a.py"], writes=[]),
+        ]
+        result = plan({"tasks": rows, "max_workers": 4})
+        self.assertEqual(result, plan({"tasks": rows[::-1], "max_workers": 4}))
+        self.assertEqual(result["lower_bounds"]["conflict"], 14)
+        self.assertEqual(result["lower_bounds"]["combined"], 14)
+        self.assertEqual(result["timeline_makespan"], 14)
+        self.assertEqual(result["dag_metrics"]["incomparable_conflict_pairs"], 6)
+        self.assertTrue(result["contested_paths"])
+        self.assertEqual(result["contested_paths"][0]["min_duration"], 14)
+
+    def test_topology_classification_and_barrier_overhead(self):
+        seq = plan({"tasks": [task("a"), task("b", "a"), task("c", "b")]})
+        self.assertEqual(seq["topology"], "sequential")
+        par = plan({"tasks": [task("a"), task("b"), task("c")]})
+        self.assertEqual(par["topology"], "parallel")
+        hier = plan({"tasks": [task("a"), task("b"), task("c", "a", "b")]})
+        self.assertEqual(hier["topology"], "hierarchical")
+
+        # Non-barrier list schedule fills freed worker slot before long task completes.
+        overlap = plan(
+            {
+                "max_workers": 2,
+                "tasks": [
+                    task("long", duration=10, reads=[], writes=["a"]),
+                    task("s1", duration=2, reads=[], writes=["b"]),
+                    task("s2", "s1", duration=3, reads=[], writes=["c"]),
+                ],
+            }
+        )
+        self.assertEqual(overlap["planned_duration"], 13)
+        self.assertEqual(overlap["timeline_makespan"], 10)
+        self.assertEqual(overlap["barrier_overhead"], 3)
+        self.assertGreater(overlap["worker_utilization"], 0.7)
+
+    def test_unicode_nfc_casefold_and_strict_json_numbers(self):
+        # Sharp-s / Kelvin sign or NFD/NFC accented uppercase collision.
+        rows = [
+            task("a", reads=[], writes=["\u00c9cole/app.py"]),
+            task("b", reads=["e\u0301cole/app.py"], writes=[]),
+        ]
+        result = plan({"tasks": rows, "max_workers": 2})
+        self.assertEqual(result["dag_metrics"]["incomparable_conflict_pairs"], 1)
+        for bad in (
+            b'{"tasks":[{"id":"a","depends_on":[],"duration":NaN}]}',
+            b'{"tasks":[{"id":"a","depends_on":[],"duration":Infinity}]}',
+            b'{"tasks":[{"id":"a","depends_on":[],"duration":1.0}]}',
+        ):
+            self.assertEqual(cli(bad)["error"], "invalid_number")
+        proc = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "plan.py")],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 2)
+        self.assertEqual(proc.stderr, "")
+        self.assertEqual(json.loads(proc.stdout), {"error": "usage"})
 
 
 if __name__ == "__main__":
