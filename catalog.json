@@ -10,7 +10,7 @@
       "group": "Check a change",
       "documentation": "https://github.com/dmae97/adaptorch-skills/blob/main/skills/adaptorch-verify/SKILL.md",
       "install": "npx skills add dmae97/adaptorch-skills --skill adaptorch-verify",
-      "skill_md_sha256": "3cdd1dd05dae5c6f2d19c3247b8ba00db547c4fc093a5ae6027f1ba0e59a297f"
+      "skill_md_sha256": "5198b998ccb1c505b8eef2e6037b3fc5376a404a94fca32ea1223eaf5392d8e4"
     },
     {
       "name": "adaptorch-pr-guard",
@@ -18,7 +18,7 @@
       "group": "Check a change",
       "documentation": "https://github.com/dmae97/adaptorch-skills/blob/main/skills/adaptorch-pr-guard/SKILL.md",
       "install": "npx skills add dmae97/adaptorch-skills --skill adaptorch-pr-guard",
-      "skill_md_sha256": "88a0763ab6453b7cc933fd26fda7b839d7731861cc3e07c96f2221a4c0aecc99"
+      "skill_md_sha256": "4182eecd82e66ed2066a9657af4188e2b2fe3b6da5dca1b411ee5963d1036811"
     },
     {
       "name": "using-adaptorch",

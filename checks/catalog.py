@@ -71,7 +71,7 @@ def render(root: Path = ROOT) -> dict[str, str]:
         "",
         "## Reproduce and inspect",
         "",
-        f"- [Install and test]({URL}#reproduce-it): A skipped test can hide a one-cent error.",
+        f"- [Install and test]({URL}#try-the-example): A skipped test can hide a one-cent error.",
         f"- [한국어]({URL}/blob/main/README.ko.md): 설치, 재현 예제와 권한.",
         f"- [Local unittest adapter]({URL}/blob/main/docs/check-run.md): Requires a trusted Git checkout.",
         f"- [Evidence contract]({URL}/blob/main/docs/evidence.md): Classify supplied observations.",

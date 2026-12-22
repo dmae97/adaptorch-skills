@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1100" height="332" viewBox="0 0 1100 332" role="img" aria-labelledby="title desc">
   <title id="title">Two successful commands. One skipped test.</title>
-  <desc id="desc">MissingRates and WithRates both exit zero. The first skips the test and the second checks the rate.</desc>
+  <desc id="desc">The same Python unittest runs twice and exits zero both times. Without the rate table it is skipped. With the rate table it checks the 500-cent rate.</desc>
   <rect width="1100" height="332" rx="18" fill="#f2ede1"/>
   <g font-family="Arial, Helvetica, sans-serif" fill="#1d1c18">
     <g transform="translate(42 40)" stroke="#201c19" fill="none">
@@ -9,11 +9,13 @@
       <circle r="4" fill="#201c19"/><circle cy="-13" r="2.7" stroke="none" fill="#b8261f"/>
     </g>
     <text x="74" y="48" font-weight="bold" font-size="24">AdaptOrch Skills</text>
-    <text x="1068" y="46" text-anchor="end" font-size="16" font-weight="bold" letter-spacing="2.2">PYTHON  /  UNITTEST</text>
+    <text x="1068" y="46" text-anchor="end" font-size="16" font-weight="bold" letter-spacing="2.2">SAME TEST, RUN TWICE</text>
     <path d="M32 78h1036M550 102v198" stroke="#ccc2b0" stroke-width="1.5"/>
-    <g font-size="23" font-family="Consolas, 'Liberation Mono', monospace">
-      <text x="38" y="128">MissingRates</text><text x="586" y="128">WithRates</text>
-      <text x="38" y="177" fill="#645c51">OK (skipped=1)</text><text x="586" y="177" fill="#645c51">OK</text>
+    <g font-size="23" font-weight="bold">
+      <text x="38" y="128">Rate table missing</text><text x="586" y="128">Rate table loaded</text>
+    </g>
+    <g font-size="23" font-family="Consolas, 'Liberation Mono', monospace" fill="#645c51">
+      <text x="38" y="177">OK (skipped=1)</text><text x="586" y="177">OK</text>
     </g>
     <g fill="#e3dbca">
       <rect x="413" y="101" width="94" height="37" rx="18.5"/><rect x="962" y="101" width="94" height="37" rx="18.5"/>
@@ -25,7 +27,7 @@
       <text x="36" y="242" fill="#a1301f">Unverified</text>
       <text x="584" y="242" fill="#14604c">Passed</text>
     </g>
-    <text x="38" y="283" font-size="22">Missing rates. The assertion never ran.</text>
+    <text x="38" y="283" font-size="22">The test was skipped. Its assertion never ran.</text>
     <text x="586" y="283" font-size="22">The test checked the 500-cent rate.</text>
   </g>
 </svg>

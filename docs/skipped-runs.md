@@ -19,7 +19,7 @@ We ran them with default settings in a Linux container on 22 December 2026. The 
 
 ## This is by design
 
-A skip is not a failure, so the runners are right to exit 0. CPython settled the question on purpose. Since Python 3.12 `unittest` exits 5 when it finds no tests at all. A follow-up change kept exit 0 for skipped tests, because in that case ["it was correctly discovered"](https://github.com/python/cpython/pull/113856).
+A skip is not a failure, so the runners are right to exit 0. CPython settled the question on purpose. Since Python 3.12 `unittest` exits 5 when it finds no tests at all. In 3.12.0 and 3.12.1 that also hit some runs in which every test was skipped. A fix in 3.12.2 restored exit 0 for them, because a suite with skipped tests ["was correctly discovered"](https://github.com/python/cpython/pull/113856).
 
 So exit code 0 means that nothing failed. To learn whether anything was checked, read the counts.
 
@@ -38,9 +38,11 @@ We checked each of these on the same tests.
 | Go | `-v` prints `--- SKIP`. `-json` emits a `skip` event. |
 | Cargo | `cargo test -- --include-ignored` runs the test. It then fails and exits 101. |
 
-For runners that write JUnit XML, the [JUnit adapter](junit-evidence.md) in this repository reports `inconclusive` instead of a pass when a required case was skipped. To have your coding agent do this reading for you, install [adaptorch-verify](../skills/adaptorch-verify/SKILL.md).
+If the runner's JUnit XML lists the skipped case, the [JUnit adapter](junit-evidence.md) in this repository reports `inconclusive` instead of a pass. The reports from pytest, Vitest, jest-junit and go-junit-report do. `cargo nextest` leaves ignored tests out, so name the case with `--requested-id` there. To have your coding agent do this reading for you, install [adaptorch-verify](../skills/adaptorch-verify/SKILL.md).
 
 ## The test files
+
+Save each file in its own empty directory, because Jest, Vitest and `node --test` pick up each other's files. Install the npm runners there with `npm install jest@30.5.2`, `npm install vitest@5.1.2` or `npm install mocha@12.0.3`. Go also needs `go mod init skips`, and Rust needs `cargo init --lib` before you replace `src/lib.rs`.
 
 pytest, `test_ship.py`
 

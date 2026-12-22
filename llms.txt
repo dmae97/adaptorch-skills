@@ -12,7 +12,7 @@
 
 ## Reproduce and inspect
 
-- [Install and test](https://github.com/dmae97/adaptorch-skills#reproduce-it): A skipped test can hide a one-cent error.
+- [Install and test](https://github.com/dmae97/adaptorch-skills#try-the-example): A skipped test can hide a one-cent error.
 - [한국어](https://github.com/dmae97/adaptorch-skills/blob/main/README.ko.md): 설치, 재현 예제와 권한.
 - [Local unittest adapter](https://github.com/dmae97/adaptorch-skills/blob/main/docs/check-run.md): Requires a trusted Git checkout.
 - [Evidence contract](https://github.com/dmae97/adaptorch-skills/blob/main/docs/evidence.md): Classify supplied observations.
