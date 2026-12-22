@@ -81,9 +81,12 @@ def main() -> None:
     plugin = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
     version = plugin.get("version")
     require(isinstance(version, str) and _SEMVER_RE.fullmatch(version), "plugin.json version")
-    for path in ["plugin.json", ".codex-plugin/plugin.json"]:
+    for path in ["plugin.json", ".codex-plugin/plugin.json", ".claude-plugin/plugin.json"]:
         meta = json.loads((ROOT / path).read_text(encoding="utf-8"))
         require(meta["name"] == "adaptorch-skills" and meta["version"] == version, path)
+    market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+    listed = [(entry["name"], entry["source"]) for entry in market["plugins"]]
+    require(market["name"] == "adaptorch-skills" and listed == [("adaptorch-skills", "./")], "marketplace.json")
 
     for path in ["README.md", "README.ko.md"]:
         readme_path = ROOT / path

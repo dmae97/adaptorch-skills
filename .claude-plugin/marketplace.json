@@ -1,0 +1,12 @@
+{
+  "name": "adaptorch-skills",
+  "description": "Agent Skills that check what a test run really covered.",
+  "owner": { "name": "ClassicMate" },
+  "plugins": [
+    {
+      "name": "adaptorch-skills",
+      "source": "./",
+      "description": "Ask your agent which assertions ran, what was skipped and what is still unchecked. Five skills, no account, no hooks and no MCP server."
+    }
+  ]
+}
