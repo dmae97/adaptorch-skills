@@ -18,7 +18,11 @@
 npx skills add dmae97/adaptorch-skills --skill adaptorch-verify
 ```
 
-설치 화면이 나오면 스킬을 쓸 에이전트를 고르세요. 명령 끝에 `-a codex`, `-a claude-code`, `-a cursor` 중 하나를 붙여 미리 지정해도 됩니다. 테스트는 에이전트의 권한으로 실행되니 신뢰하는 저장소에서 이렇게 요청하세요.
+에이전트를 고르라는 화면이 나오면 스킬을 쓸 에이전트를 고르세요. 명령 끝에 `-a codex`, `-a claude-code`, `-a cursor`(Grok Build) 중 하나를 붙여 미리 지정해도 됩니다.
+
+설치 중에 보안 검사 결과도 나옵니다. 2026년 12월 22일에는 Snyk가 이 스킬을 Medium으로 표시했습니다. 스킬이 읽는 Git 변경 내용과 테스트 출력에 다른 사람이 쓴 글이 섞일 수 있기 때문입니다. 스킬은 그런 글을 지시가 아니라 자료로만 다루라고 에이전트에게 알리지만, 그래도 에이전트가 속을 수는 있습니다. 이 등급에서는 `Proceed with installation anyway?` 질문의 기본값이 No라서 그대로 Enter를 누르면 설치가 취소됩니다. [Snyk 결과](https://www.skills.sh/dmae97/adaptorch-skills/adaptorch-verify/security/snyk)를 읽어 보고 받아들일 수 있을 때만 Yes를 고르세요.
+
+테스트는 에이전트의 권한으로 실행되니 신뢰하는 저장소에서 이렇게 요청하세요.
 
 > adaptorch-verify로 지금 변경한 부분을 확인해 줘. 관련 로컬 테스트를 한 번만 실행하고, 통과한 항목과 건너뛴 항목, 근거가 부족한 부분을 나눠서 알려 줘.
 
@@ -31,7 +35,7 @@ Claude Code에서는 `/adaptorch-verify`, Codex에서는 `$adaptorch-verify`로 
 | 판정 | 확인되지 않음. 배송비 검사는 실행되지 않았습니다. |
 | 다음 확인 | 승인된 테스트 데이터를 넣고 해당 경우를 다시 실행합니다. |
 
-Agent Skill은 작업이 맞을 때 에이전트가 읽는 짧은 지침 파일입니다. 이 저장소에는 Codex, Claude Code, Grok Build(옛 Cursor)에서 쓰는 스킬 5개가 있습니다. 무료이고 AdaptOrch 계정, API 키, MCP 서버는 필요 없습니다.
+Agent Skill은 에이전트가 관련 있는 작업을 맡았을 때 읽는 짧은 지침 파일입니다. 이 저장소에는 Codex, Claude Code, Grok Build(옛 Cursor)에서 쓰는 스킬 5개가 있습니다. 무료이고 AdaptOrch 계정, API 키, MCP 서버는 필요 없습니다.
 
 ## 직접 실행해 보기
 
@@ -119,18 +123,20 @@ python tools/plan.py --input examples/tasks.json
 | 궁금한 점 | 도구 |
 | --- | --- |
 | 고른 unittest가 실제로 실행됐고 그동안 코드가 그대로였나요? | [`check_run.py`](docs/check-run.md) |
-| pytest, Vitest, Jest, Go, Cargo의 JUnit XML에서 어떤 테스트가 통과했고 어떤 테스트를 건너뛰었나요? | [`junit_evidence.py`](docs/junit-evidence.md) |
+| pytest, Vitest, Jest, Go, Cargo의 JUnit XML에서 통과한 테스트와 건너뛴 테스트는 각각 몇 개인가요? | [`junit_evidence.py`](docs/junit-evidence.md) |
 | 이전 실행이나 CI 결과가 지금 커밋에도 유효한가요? | [`evidence.py`](docs/evidence.md) |
 | 로컬 변경에 테스트나 워크플로 수정, 자격 증명처럼 보이는 문자열이 있나요? | [`pr_guard.py`](docs/pr-guard.md) |
 | 어떤 작업을 여러 에이전트가 동시에 진행해도 되나요? | [`plan.py`](docs/plan.md) |
 | 두 설명의 근거가 서로 독립적인가요? | [`synthesize.py`](docs/synthesize.md) |
 
-에이전트가 이름과 설명만 보고 알맞은 스킬을 고르는지 [예시 요청 30개](docs/selection.md)로 시험했고, 한 세션에서 30개를 모두 맞혔습니다. 요청은 저희가 직접 작성했습니다. 에이전트는 [JSON 목록](catalog.json)이나 [`llms.txt`](llms.txt)도 읽을 수 있습니다.
+에이전트가 이름과 설명만 보고 알맞은 스킬을 고르는지 [예시 요청 30개](docs/selection.md)로 시험했고, 한 세션에서 30개를 모두 맞혔습니다. 그중 8개는 맞는 스킬이 없는 요청이었고, 에이전트도 아무 스킬을 고르지 않았습니다. 요청은 저희가 직접 작성했습니다. 에이전트는 [JSON 목록](catalog.json)이나 [`llms.txt`](llms.txt)도 읽을 수 있습니다.
 
 ## 무엇이 어디에서 실행되나요
 
-- **설치**하면 스킬마다 텍스트 파일 2개가 든 폴더가 생기고 `skills-lock.json`에 목록이 남습니다. 폴더 위치는 Claude Code가 `.claude/skills/`, Codex와 Grok Build가 `.agents/skills/`입니다. 훅, 워크플로, 원격 연결은 추가되지 않습니다. 설치 도구 `skills`는 `DISABLE_TELEMETRY=1`을 설정하지 않으면 익명 사용 정보를 보내고, 마지막에 자체 스킬 `find-skills`를 권할 수 있습니다. Claude Code 플러그인으로 설치하면 이 저장소 전체가 Claude Code의 플러그인 폴더에 복사됩니다.
-- **제거**하려면 `npx skills remove adaptorch-verify`를 실행하세요.
+- **설치**하면 스킬마다 텍스트 파일 2개와 목록 파일 `skills-lock.json`이 프로젝트에 생깁니다. 기본값으로 설치하면 파일은 Codex와 Grok Build가 읽는 `.agents/skills/`에 들어가고, `.claude/skills/`에는 Claude Code용 링크가 생깁니다. `-a claude-code`를 붙이면 파일이 `.claude/skills/`에 들어갑니다. 훅, 워크플로, 원격 연결은 추가되지 않습니다.
+- **설치 도구** `skills`는 Vercel이 만든 별도 도구입니다. `DISABLE_TELEMETRY=1`을 설정하지 않으면 익명 사용 정보를 보내고 skills.sh에서 보안 검사 결과를 받아 옵니다. 마지막에 자체 스킬 `find-skills`를 권할 수 있고, 마지막으로 고른 설정을 `~/.agents/.skill-lock.json`에 저장합니다.
+- **Claude Code 플러그인**으로 설치하면 이 저장소 전체가 Claude Code의 플러그인 폴더에 복사됩니다.
+- **제거**하려면 `npx skills remove adaptorch-verify`를 실행하세요. `-g`로 설치했다면 끝에 `-g`를 붙이세요. 플러그인이라면 `/plugin uninstall adaptorch-skills@adaptorch-skills`를 실행하세요.
 - **검사**할 때는 에이전트가 이미 가진 권한으로 저장소의 테스트 러너를 실행합니다. 테스트는 파일을 읽고 네트워크에 접근할 수 있습니다. 에이전트가 쓴 요약은 독립적인 증거가 아닙니다.
 - **원격 작업**은 선택 사항입니다. 이미 연결해 둔 [AdaptOrch](https://adaptorch.com/?utm_source=adaptorch-skills&utm_medium=readme&utm_campaign=skills)를 쓸 수 있는 스킬은 `adaptorch-synthesize`뿐입니다. 이때도 전송 대상과 보낼 자료, 비용 한도를 사용자가 먼저 승인해야 합니다. `adaptorch-pr-guard`는 읽기 전용 GitHub Action을 추가할지 한 번 물어볼 수 있습니다.
 

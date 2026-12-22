@@ -8,6 +8,8 @@ Use this workflow for a patch that touches several files and needs a review befo
 npx skills add dmae97/adaptorch-skills --skill "*" -a codex
 ```
 
+Before it installs, the installer shows security scan results. On 22 December 2026 Snyk rated adaptorch-verify Medium, so the question `Proceed with installation anyway?` starts on No and pressing Enter cancels the install. Read the [Snyk finding](https://www.skills.sh/dmae97/adaptorch-skills/adaptorch-verify/security/snyk) and choose Yes only if you accept it.
+
 Without `--skill` the installer shows a list to pick from. To install only the evidence check, use `--skill adaptorch-verify`. Reopen the agent session if necessary. The [Codex manifest](../.codex-plugin/plugin.json) declares the skills directory. Each skill also has a display name and starter prompt in `agents/openai.yaml`. Neither mechanism configures a remote server.
 
 ## Try one full change

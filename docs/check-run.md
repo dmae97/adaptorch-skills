@@ -25,7 +25,7 @@ python /path/to/adaptorch-skills/tools/check_run.py --timeout 90 tests.test_orde
 
 ## Evidence and privacy
 
-The default output contains only aggregate counts and status fields. For local audit, put `--include-observation` before the optional timeout. The additional `observation` object contains Git identities, fingerprints, runner state and counts. Save output outside the project. Private revision identifiers can be sensitive.
+The default output contains only aggregate counts and status fields. For local audit, add `--include-observation` before the test selectors. The additional `observation` object contains Git identities, fingerprints, runner state and counts. Save output outside the project. Private revision identifiers can be sensitive.
 
 ```sh
 python tools/check_run.py --include-observation examples.test_shipping.WithRates

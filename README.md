@@ -18,7 +18,11 @@ Run this in your project. You need Node.js 22.20 or newer.
 npx skills add dmae97/adaptorch-skills --skill adaptorch-verify
 ```
 
-Choose your agent when prompted, or add `-a codex`, `-a claude-code` or `-a cursor`. Then ask in a repository you trust, because its tests run with your agent's permissions:
+Choose your agent when prompted, or add `-a codex`, `-a claude-code` or `-a cursor` (Grok Build).
+
+The installer also shows security scan results. On 22 December 2026 Snyk rated this skill Medium, because it reads Git changes and test output that other people may have written. The skill tells your agent to treat that text as data, but an agent can still be misled. With that rating the question `Proceed with installation anyway?` starts on No, and pressing Enter cancels the install. Read the [Snyk finding](https://www.skills.sh/dmae97/adaptorch-skills/adaptorch-verify/security/snyk) and choose Yes only if you accept it.
+
+Then ask in a repository you trust, because its tests run with your agent's permissions:
 
 > Use adaptorch-verify on my current change. Run the relevant local tests once. Tell me what passed, what was skipped, and what evidence is still missing.
 
@@ -119,18 +123,20 @@ The first command returns `pass`. The second returns `inconclusive` with the rea
 | Question | Tool |
 | --- | --- |
 | Did the selected unittest cases run, and did the code stay the same meanwhile? | [`check_run.py`](docs/check-run.md) |
-| Which tests passed or were skipped in this JUnit XML from pytest, Vitest, Jest, Go or Cargo? | [`junit_evidence.py`](docs/junit-evidence.md) |
+| How many tests passed or were skipped in this JUnit XML from pytest, Vitest, Jest, Go or Cargo? | [`junit_evidence.py`](docs/junit-evidence.md) |
 | Does an earlier or CI result still match this revision? | [`evidence.py`](docs/evidence.md) |
 | Does my local diff touch tests, workflows or credential patterns? | [`pr_guard.py`](docs/pr-guard.md) |
 | Which tasks can agents work on at the same time? | [`plan.py`](docs/plan.md) |
 | Do two explanations rest on independent sources? | [`synthesize.py`](docs/synthesize.md) |
 
-In one session an agent matched all [30 example requests](docs/selection.md) to the right skill. We wrote the requests ourselves. Agents can also read the [JSON catalog](catalog.json) or [`llms.txt`](llms.txt).
+In one session an agent saw only the skill names and descriptions and answered all [30 example requests](docs/selection.md) correctly. Eight of them fit no skill, and it picked none for those. We wrote the requests ourselves. Agents can also read the [JSON catalog](catalog.json) or [`llms.txt`](llms.txt).
 
 ## What runs where
 
-- **Installing** adds a folder with two text files per skill, under `.claude/skills/` for Claude Code or `.agents/skills/` for Codex and Grok Build, and a `skills-lock.json`. It adds no hooks, workflows or remote connections. The `skills` installer sends anonymous usage data unless you set `DISABLE_TELEMETRY=1`, and it may offer its own `find-skills` skill at the end. The Claude Code plugin copies this whole repository into Claude Code's plugin folder.
-- **Removing** is `npx skills remove adaptorch-verify`.
+- **Installing** adds two text files per skill and a `skills-lock.json` to your project. With the installer's defaults the files go to `.agents/skills/`, which Codex and Grok Build read, and Claude Code gets a link in `.claude/skills/`. With `-a claude-code` the files go to `.claude/skills/` instead. No hooks, workflows or remote connections are added.
+- **The installer** is `skills`, a separate tool from Vercel. It sends anonymous usage data and asks skills.sh for the scan results unless you set `DISABLE_TELEMETRY=1`. It may offer its own `find-skills` skill at the end, and it keeps your last choices in `~/.agents/.skill-lock.json`.
+- **The Claude Code plugin** copies this whole repository into Claude Code's plugin folder.
+- **Removing** is `npx skills remove adaptorch-verify`. Add `-g` if you installed with `-g`. For the plugin, use `/plugin uninstall adaptorch-skills@adaptorch-skills`.
 - **Checking** uses your repository's test runner with your agent's existing permissions. Project tests can read files and use the network. A summary written by an agent is not independent proof.
 - **Remote work is optional.** Only `adaptorch-synthesize` can use an [AdaptOrch](https://adaptorch.com/?utm_source=adaptorch-skills&utm_medium=readme&utm_campaign=skills) connection you already have, after you approve the destination, data and budget. `adaptorch-pr-guard` may offer once to add the read-only GitHub Action.
 
