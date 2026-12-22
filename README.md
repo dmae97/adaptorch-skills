@@ -89,7 +89,7 @@ python tools/plan.py --input examples/tasks.json
 
 - **Installation** copies skill instructions and UI metadata via the skills CLI. The Python helpers require a separate clone. No hooks, CI workflows or remote connections are installed. The installer and your agent have their own network and data settings.
 - **Local verification** uses your repository's test runner and your agent's existing permissions. Review commands before allowing them. Project tests can read files and use the network. A written summary carries no independent attestation.
-- **Optional integrations** include a read-only [GitHub Action](https://github.com/dmae97/adaptorch-action) example and a comparison workflow for an existing, authorized [AdaptOrch](https://adaptorch.com) connection. Remote work requires explicit approval of the destination, data and budget.
+- **Optional integrations** include a read-only [GitHub Action](https://github.com/dmae97/adaptorch-action) example and a comparison workflow for an existing, authorized [AdaptOrch](https://adaptorch.com/?utm_source=adaptorch-skills&utm_medium=readme&utm_campaign=skills) connection. Remote work requires explicit approval of the destination, data and budget.
 
 ## A runner we should test?
 
