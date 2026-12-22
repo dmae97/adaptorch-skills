@@ -10,7 +10,7 @@
       "group": "Check a change",
       "documentation": "https://github.com/dmae97/adaptorch-skills/blob/main/skills/adaptorch-verify/SKILL.md",
       "install": "npx skills add dmae97/adaptorch-skills --skill adaptorch-verify",
-      "skill_md_sha256": "6a061b7989d5114758f80484d3bc096e07606febd6291b0396b1f6600ba78aac"
+      "skill_md_sha256": "3cdd1dd05dae5c6f2d19c3247b8ba00db547c4fc093a5ae6027f1ba0e59a297f"
     },
     {
       "name": "adaptorch-pr-guard",

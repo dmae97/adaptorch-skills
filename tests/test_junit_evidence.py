@@ -140,3 +140,12 @@ class JUnitEvidenceTests(unittest.TestCase):
 
         code_usage, res_usage = _run_cli("--unknown")
         self.assertEqual((code_usage, res_usage["reason"]), (2, "usage"))
+
+    def test_documented_flows_pass_the_test_commands_exit_code(self) -> None:
+        # After the second snapshot, `$?` is the snapshot's own status, so a failed run reads as 0.
+        documents = [*sorted(ROOT.glob("skills/*/SKILL.md")), *sorted(ROOT.glob("docs/*.md"))]
+        flows = {path: text for path in documents if "--exit-code" in (text := path.read_text("utf-8"))}
+        self.assertIn(ROOT / "skills" / "adaptorch-verify" / "SKILL.md", flows)
+        for path, text in flows.items():
+            with self.subTest(document=path.relative_to(ROOT).as_posix()):
+                self.assertNotRegex(text, r"--exit-code[ =]+[\"']?\$\?")

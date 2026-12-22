@@ -60,9 +60,10 @@ to `tools/junit_evidence.py`:
 
 ```sh
 python /path/to/adaptorch-skills/tools/check_run.py --snapshot-only > /tmp/before.json
-# Run your approved test command once with JUnit XML output (e.g. pytest --junitxml=report.xml)
+pytest --junitxml=report.xml  # your approved test command, run once
+EXIT=$?
 python /path/to/adaptorch-skills/tools/check_run.py --snapshot-only > /tmp/after.json
-python /path/to/adaptorch-skills/tools/junit_evidence.py --junit report.xml --recorded /tmp/before.json --current /tmp/after.json --exit-code $?
+python /path/to/adaptorch-skills/tools/junit_evidence.py --junit report.xml --recorded /tmp/before.json --current /tmp/after.json --exit-code "$EXIT"
 ```
 
 See the [JUnit XML adapter guide](https://github.com/dmae97/adaptorch-skills/blob/main/docs/junit-evidence.md)
