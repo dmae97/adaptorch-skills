@@ -62,17 +62,19 @@ In this example:
 - `competing_groups` (optional, up to 64): lists of 2+ distinct claim IDs representing
   mutually exclusive hypotheses.
 
-Claim verdicts:
+Claim verdicts (only sources with at least one non-model provenance root count as primary support or refutation):
 
 | Verdict | Condition |
 | --- | --- |
 | `contested` | Both supporting and conflicting evidence exist |
-| `refuted_by_primary` | Zero support and at least one primary conflict |
+| `refuted_by_primary` | Zero support and at least one primary conflict with a non-model root |
 | `unsupported` | Zero supporting evidence and no primary refutation |
-| `model_only_unverified` | Support exists, all from `model_output` sources |
-| `corroborated` | Zero conflict, 2+ independent non-model provenance roots, and 1+ primary support |
-| `single_source_supported` | Zero conflict, 1+ primary support, fewer than 2 independent non-model roots |
+| `model_only_unverified` | Support exists, all provenance roots are `model:*` (blocks laundering via `code`/`doc`) |
+| `corroborated` | Zero conflict, 2+ independent non-model provenance roots, and 1+ effective primary support |
+| `single_source_supported` | Zero conflict, 1+ effective primary support, fewer than 2 independent non-model roots |
 | `secondary_only` | Zero conflict, non-model secondary (`doc`) support only |
+
+Each claim also reports `echo_chamber_detected` (shared provenance across either supporting or conflicting evidence) and `single_point_of_failure_roots` (roots whose removal degrades the claim's verdict). Competing groups remain unresolved (`needs_deciding_experiment: true`) when any alternative claim is `unsupported` instead of refuted by a primary source.
 
 Outputs always carry `claim_boundary` with `is_truth_proof: false`,
 `release_authorized: false`, and `agreement_is_proof: false`.

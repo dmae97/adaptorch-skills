@@ -1,8 +1,9 @@
 {
   "project": "AdaptOrch Skills",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "repository": "https://github.com/dmae97/adaptorch-skills",
   "license": "https://github.com/dmae97/adaptorch-skills/blob/main/LICENSE",
+  "license_spdx": "MIT",
   "skills": [
     {
       "name": "adaptorch-verify",
@@ -18,7 +19,7 @@
       "group": "Check a change",
       "documentation": "https://github.com/dmae97/adaptorch-skills/blob/main/skills/adaptorch-pr-guard/SKILL.md",
       "install": "npx skills add dmae97/adaptorch-skills --skill adaptorch-pr-guard",
-      "skill_md_sha256": "88a0763ab6453b7cc933fd26fda7b839d7731861cc3e07c96f2221a4c0aecc99"
+      "skill_md_sha256": "74b4e528ebb50452e2e9b5509e90ed9ee4a45696e68357d2f1da89f4122fc89d"
     },
     {
       "name": "using-adaptorch",

@@ -252,3 +252,38 @@ class PrGuardTests(unittest.TestCase):
             self.assertEqual(p6b["summary"]["execution_evidence"]["status"], "WARN")
             self.assertEqual(p6b["summary"]["execution_evidence"]["reason"], "stale")
             self.assertIs(p6b["summary"]["execution_evidence"]["snapshot_match"], False)
+
+    def test_s11_ci_hazards_and_entropy_secrets(self) -> None:
+        self.git("checkout", "-qb", "feat-s11")
+        wf = self.cwd / ".github" / "workflows"
+        wf.mkdir(parents=True, exist_ok=True)
+        (wf / "ci.yml").write_text(
+            "name: ci\n"
+            "on: pull_request_target\n"
+            "permissions:\n"
+            "  contents: write\n"
+            "jobs:\n"
+            "  b:\n"
+            "    runs-on: ubuntu-latest\n"
+            "    steps:\n"
+            "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262\n"
+            "        with:\n"
+            "          ref: ${{ github.event.pull_request.head.sha }}\n"
+            "      - run: ${{ github.event.pull_request.title }}\n",
+            encoding="utf-8",
+        )
+        (self.cwd / "src" / "alpha" / "cfg.yml").write_text(
+            'API_SECRET: Xq9!mK2#pL8@vR4$wT7&yZ1*nB5\n'
+            'AWS_SECRET_ACCESS_KEY: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYz9Ab8Cd1"\n',
+            encoding="utf-8",
+        )
+        self.git("add", ".")
+        self.commit("s11")
+        payload, code = analyze_repo(self.cwd, base_ref="main", include_paths=True)
+        self.assertEqual(code, 1)
+        self.assertEqual(payload["counts"]["secret_alerts"], 2)
+        self.assertGreaterEqual(payload["counts"]["ci_hazards"], 4)
+        self.assertIn("workflow-script-injection", payload["ci_hazard_counts"])
+        self.assertIn("workflow-broad-write-permission", payload["ci_hazard_counts"])
+        self.assertIn("workflow-pr-target-head-checkout", payload["ci_hazard_counts"])
+        self.assertTrue(verify_receipt(payload))

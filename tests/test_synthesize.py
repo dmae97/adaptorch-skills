@@ -208,3 +208,72 @@ class SynthesizeTests(unittest.TestCase):
                     ],
                 }
             )
+
+    def test_s10_provenance_laundering_conflict_echo_unsupported_group_and_spof(self) -> None:
+        launder = synthesize(
+            {
+                "decision": "d",
+                "sources": [
+                    {"id": "m1", "kind": "model_output", "origin": "alpha"},
+                    {"id": "c1", "kind": "code", "derived_from": ["m1"]},
+                ],
+                "claims": [{"id": "h1", "summary": "s", "evidence": [{"source": "c1", "stance": "supports"}]}],
+            }
+        )
+        self.assertEqual(launder["claims"][0]["verdict"], "model_only_unverified")
+
+        con_echo = synthesize(
+            {
+                "decision": "d",
+                "sources": [
+                    {"id": "m1", "kind": "model_output", "origin": "alpha"},
+                    {"id": "m2", "kind": "model_output", "origin": "alpha"},
+                ],
+                "claims": [
+                    {
+                        "id": "h1",
+                        "summary": "s",
+                        "evidence": [
+                            {"source": "m1", "stance": "conflicts"},
+                            {"source": "m2", "stance": "conflicts"},
+                        ],
+                    }
+                ],
+            }
+        )
+        self.assertTrue(con_echo["claims"][0]["echo_chamber_detected"])
+
+        unsup_grp = synthesize(
+            {
+                "decision": "d",
+                "sources": [{"id": "p1", "kind": "primary_log"}],
+                "claims": [
+                    {"id": "h1", "summary": "s1", "evidence": [{"source": "p1", "stance": "supports"}]},
+                    {"id": "h2", "summary": "s2", "evidence": []},
+                ],
+                "competing_groups": [["h1", "h2"]],
+            }
+        )
+        self.assertTrue(unsup_grp["competing_groups"][0]["needs_deciding_experiment"])
+        self.assertIsNone(unsup_grp["competing_groups"][0]["uniquely_grounded_claim"])
+
+        spof = synthesize(
+            {
+                "decision": "d",
+                "sources": [
+                    {"id": "p1", "kind": "primary_log"},
+                    {"id": "p2", "kind": "test_run"},
+                ],
+                "claims": [
+                    {
+                        "id": "h1",
+                        "summary": "s1",
+                        "evidence": [
+                            {"source": "p1", "stance": "supports"},
+                            {"source": "p2", "stance": "supports"},
+                        ],
+                    }
+                ],
+            }
+        )
+        self.assertEqual(spof["claims"][0]["single_point_of_failure_roots"], ["source:p1", "source:p2"])

@@ -354,6 +354,35 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(s2["lower_bounds"]["conflict"], 15)
         self.assertEqual(s2["lower_bounds"]["combined"], 15)
 
+    def test_s9_exact_bb_optimality_and_weighted_coloring_clique(self):
+        res = plan(
+            {
+                "max_workers": 2,
+                "tasks": [
+                    task("t0", duration=6, reads=[], writes=["f0", "f1"]),
+                    task("t1", duration=11, reads=[], writes=["f2"]),
+                    task("t2", duration=10, reads=["f1"], writes=[]),
+                    task("t3", "t1", duration=12, reads=["f2"], writes=["f0"]),
+                    task("t4", "t0", "t2", duration=9, reads=[], writes=[]),
+                    task("t5", duration=8, reads=["f1", "f2"], writes=[]),
+                ],
+            }
+        )
+        self.assertIn("schedule_optimal", res)
+        self.assertEqual(res["optimality_gap"], res["timeline_makespan"] - res["lower_bounds"]["combined"])
+        self.assertGreaterEqual(res["optimality_gap"], 0)
+        self.assertGreaterEqual(res["barrier_overhead"], 0)
+
+        # Verify weighted-coloring B&B handles a 20-task conflict clique deterministically.
+        clique_tasks = [
+            task(f"c{i:02d}", duration=(i % 7) + 3, reads=[], writes=["shared"])
+            for i in range(20)
+        ]
+        cres = plan({"max_workers": 4, "tasks": clique_tasks})
+        self.assertEqual(cres["lower_bounds"]["conflict"], sum(t["duration"] for t in clique_tasks))
+        self.assertTrue(cres["schedule_optimal"])
+        self.assertEqual(cres["optimality_gap"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

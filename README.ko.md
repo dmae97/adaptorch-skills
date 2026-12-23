@@ -87,7 +87,7 @@ python tools/plan.py --input examples/tasks.json
 
 - 설치 도구는 스킬을 내려받아. 자동 실행 훅, GitHub 워크플로, 원격 MCP 연결은 별도로 설정해야 해. 설치 도구와 에이전트의 네트워크 정책은 각각 적용돼.
 - 에이전트는 사용자가 허용한 권한으로 프로젝트 명령을 실행해. 테스트가 파일이나 네트워크에 접근할 수 있으니 신뢰하는 코드만 실행해. 요약문만으로 독립 검증 여부를 입증할 수는 없어.
-- [GitHub Action](https://github.com/dmae97/adaptorch-action) (v1.2.1)과 [AdaptOrch MCP](https://github.com/dmae97/Adaptorch-MCP)는 선택 연동이야. [AdaptOrch](https://adaptorch.com) 원격 비교를 사용하려면 전송 대상과 자료, 비용 한도를 먼저 승인해야 해.
+- [GitHub Action](https://github.com/dmae97/adaptorch-action) (v1.2.2)과 [AdaptOrch MCP](https://github.com/dmae97/Adaptorch-MCP)는 선택 연동이야. [AdaptOrch](https://adaptorch.com) 원격 비교를 사용하려면 전송 대상과 자료, 비용 한도를 먼저 승인해야 해.
 
 ## AI 코딩 에이전트용 안내 (Claude Code, Codex, Cursor, Copilot, OpenCode)
 
@@ -114,7 +114,7 @@ npx skills add dmae97/adaptorch-skills
 | 건너뛴·빈·오래된 테스트 차단 | 예 (`check_run.py`, `junit_evidence.py`) | 아니오 | 아니오 |
 | 충돌 클리크 DAG 스케줄링 | 예 (`plan.py`, `barrier_overhead >= 0`) | 아니오 | 아니오 |
 | 모델 에코체임버 출처 중복 제거 | 예 (`synthesize.py`) | 아니오 | 아니오 |
-| Zero-Source diff 요약·19종 시크릿 규칙 | 예 (`pr_guard.py`) | 아니오 | 코드 외부 전송 |
+| Zero-Source diff 요약·19종 시크릿+엔트로피·6종 CI 위험 규칙 | 예 (`pr_guard.py`) | 아니오 | 코드 외부 전송 |
 
 ## 자주 묻는 질문
 
@@ -129,4 +129,4 @@ npx skills add dmae97/adaptorch-skills
 
 비슷한 사례가 있다면 [재현 방법](CONTRIBUTING.md)을 남겨 줘. 고객 코드와 로그 원문은 올리지 말아 줘.
 
-[사용 조건](LICENSE)에 따라 개인과 조직 내부에서 설치 및 사용할 수 있어. 다른 사람에게 소개할 때는 파일 재배포 없이 저장소 링크를 공유해 줘.
+[MIT 라이선스](LICENSE) · Copyright (c) 2026 ClassicMate.

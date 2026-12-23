@@ -17,6 +17,14 @@ class ChecksHelpersTests(unittest.TestCase):
         self.assertEqual(fields, {"name": "demo-skill", "description": "Verify a fix"})
         self.assertTrue(body.strip().startswith("# Body"))
 
+    def test_frontmatter_bom_comments_and_trailing_delimiter_spaces(self) -> None:
+        doc = "\ufeff---  \n# metadata comment\nname: demo-skill\ndescription: Verify a fix\n---\t \n\n# Body\n"
+        fields, body = parse_skill_frontmatter(doc)
+        self.assertEqual(fields, {"name": "demo-skill", "description": "Verify a fix"})
+        self.assertTrue(body.strip().startswith("# Body"))
+        yaml_raw = "\ufeffinterface:\n  display_name: \"Demo\"\n"
+        self.assertEqual(parse_openai_yaml(yaml_raw)["display_name"], "Demo")
+
     def test_frontmatter_rejects_invalid_headers(self) -> None:
         for bad in (
             "no delimiter",

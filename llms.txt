@@ -21,7 +21,7 @@
 - [Local PR guard](https://github.com/dmae97/adaptorch-skills/blob/main/docs/pr-guard.md): Read-only diff checks and Zero-Source digest.
 - [Claim synthesis](https://github.com/dmae97/adaptorch-skills/blob/main/docs/synthesize.md): Provenance deduplication and competing claims.
 - [Selection evaluation](https://github.com/dmae97/adaptorch-skills/blob/main/docs/selection.md): Sample and limitations.
-- [License](https://github.com/dmae97/adaptorch-skills/blob/main/LICENSE): Installation and use permitted. Redistribution restricted.
+- [License](https://github.com/dmae97/adaptorch-skills/blob/main/LICENSE): MIT License (Copyright (c) 2026 ClassicMate).
 
 ## Install and ecosystem
 

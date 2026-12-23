@@ -37,10 +37,10 @@ Useful flags:
 
 The advisor runs 7 transparent structural checks:
 
-1. `secret-hygiene` — open-source credential regex scan (19 vendor rules) on added lines plus sensitive file names (`.env`, `*.pem`, `*.key`, `*secrets*`, `*credentials*`).
+1. `secret-hygiene` — open-source credential regex scan (19 vendor rules) plus context-aware quoted/unquoted/Base64 high-entropy detection on added lines and sensitive file names (`.env`, `*.pem`, `*.key`, `*secrets*`, `*credentials*`).
 2. `diff-scope` — PR size bucket and optional `--max-pr-size` gate.
 3. `test-coverage-touch` — warns when source files change with no test files touched or with net test-line deletions alongside source edits (also escalates `SINGLE_PASS` to `SEQUENTIAL_CHECKLIST`).
-4. `ci-workflow-touch` — warns on `.github/workflows/*.yml`, `action.yml`, and CI config edits.
+4. `ci-workflow-touch` — warns on `.github/workflows/*.yml`, `action.yml`, and CI config edits plus 6 stateful YAML supply-chain hazard rules (`workflow-pull-request-target`, `workflow-write-all-permissions`, `workflow-broad-write-permission`, `workflow-pr-target-head-checkout`, `workflow-unpinned-mutable-ref`, `workflow-script-injection`), elevating risk to `HIGH` when hazards are found.
 5. `module-blast-radius` — counts distinct code modules across all changed files.
 6. `diff-integrity` — warns on shallow clones, diffs exceeding the 4 MiB scan cap, or untracked files in working-tree mode (and escalates shallow/truncated diffs from `SINGLE_PASS`).
 7. `execution-evidence` — classifies supplied `--evidence` via `tools/evidence.py`, flags `stale` if `recorded` or `current` differs from `HEAD`, and checks live `check_run` snapshot `diff_sha256` when inspecting a working tree or dirty checkout.

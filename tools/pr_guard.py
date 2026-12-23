@@ -7,6 +7,7 @@ import fnmatch
 import hashlib
 import importlib.util
 import json
+import math
 import os
 import re
 import signal
@@ -176,6 +177,198 @@ _CREDENTIAL_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(r"\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis)://[^:\s/]+:[^@\s]{8,}@"),
     ),
 )
+
+_SECRET_ASSIGNMENT_RE = re.compile(
+    r"""(?i)(?:^|[\s,{(])(?:[A-Za-z0-9_.-]*(?:secret|token|api[_-]?key|apikey|passwd|password|"""
+    r"""private[_-]?key|access[_-]?key|client[_-]?secret|auth[_-]?key|signing[_-]?key))"""
+    r"""\s*[:=]\s*(?:["']([^"'\s]{20,128})["']|([^\s"';,)}\](]{20,128}))"""
+)
+_UUID_RE = re.compile(
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
+_HEX_DIGEST_RE = re.compile(r"^[0-9a-f]{40}(?:[0-9a-f]{24})?$")
+_SAFE_SECRET_SUBSTRINGS: tuple[str, ...] = (
+    "placeholder",
+    "example",
+    "changeme",
+    "your_",
+    "your-",
+    "xxxx",
+    "0000",
+    "123456",
+    "${",
+    "{{",
+    "://",
+)
+_SAFE_SECRET_WORD_RE = re.compile(
+    r"(?:^|[^a-z0-9])(?:test|tests|testing|dummy|sample|example|fake|mock|"
+    r"placeholder|changeme|redacted)(?:$|[^a-z0-9])"
+)
+_PATH_EXT_RE = re.compile(
+    r"\.(?:py|js|jsx|ts|tsx|mjs|cjs|go|rs|java|rb|php|json|ya?ml|toml|ini|cfg|"
+    r"conf|txt|md|rst|sh|bash|pem|key|crt|cer|p12|pfx|env|sql|xml|csv|html|css|svg|png|jpg)$"
+)
+
+_UNTRUSTED_EVENT_EXPR = (
+    r"\$\{\{\s*github\.event\.(?:"
+    r"issue\.(?:title|body)|"
+    r"pull_request\.(?:title|body|head\.ref|head\.label)|"
+    r"comment\.body|"
+    r"review\.body|"
+    r"review_comment\.body|"
+    r"discussion\.(?:title|body)|"
+    r"head_commit\.(?:message|author\.name|author\.email)|"
+    r"commits\[[^\]]*\]\.message"
+    r")\b"
+)
+_UNSAFE_SCRIPT_KEYS = frozenset({"run", "script", "command", "shell", "args"})
+_ENV_KEY_BINDING_RE = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:\s*['\"]?\$\{\{")
+_YAML_KEY_LINE_RE = re.compile(r"^([A-Za-z0-9_.-]+)\s*:(.*)$")
+_BROAD_WRITE_PERM_RE = re.compile(
+    r"^\s*(?:contents|id-token|actions|packages|security-events|statuses|pull-requests)\s*:\s*write\b"
+)
+_CHECKOUT_USES_RE = re.compile(r"^\s*uses\s*:\s*['\"]?actions/checkout@", re.IGNORECASE)
+_CHECKOUT_HEAD_REF_RE = re.compile(
+    r"^\s*ref\s*:\s*['\"]?\$\{\{\s*github\.event\.pull_request\.head\.(?:sha|ref)\s*\}\}"
+)
+_CI_HAZARD_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "workflow-pull-request-target",
+        re.compile(r"^\s*(?:on\s*:\s*(?:\[[^\]]*\b)?|-\s*)?pull_request_target\b"),
+    ),
+    ("workflow-write-all-permissions", re.compile(r"^\s*permissions\s*:\s*write-all\b")),
+    (
+        "workflow-unpinned-mutable-ref",
+        re.compile(
+            r"""^\s*(?:-\s*)?uses\s*:\s*["']?[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+"""
+            r"""@(?:main|master|HEAD|latest|dev|develop)(?:["']|\s|#|$)"""
+        ),
+    ),
+    ("workflow-script-injection", re.compile(_UNTRUSTED_EVENT_EXPR)),
+)
+
+
+def _shannon_entropy(text: str) -> float:
+    if not text:
+        return 0.0
+    length = len(text)
+    counts = Counter(text)
+    return -sum((count / length) * math.log2(count / length) for count in counts.values())
+
+
+def _is_path_like_candidate(candidate: str, lowered: str) -> bool:
+    if candidate.startswith(("/", "./", "../", "~/")):
+        return True
+    return candidate.count("/") >= 2 and bool(_PATH_EXT_RE.search(lowered))
+
+
+def _detect_high_entropy_secret(added_text: str) -> bool:
+    for match in _SECRET_ASSIGNMENT_RE.finditer(added_text):
+        candidate = match.group(1) or match.group(2)
+        if not candidate:
+            continue
+        lowered = candidate.lower()
+        if any(token in lowered for token in _SAFE_SECRET_SUBSTRINGS):
+            continue
+        if _SAFE_SECRET_WORD_RE.search(lowered):
+            continue
+        if _is_path_like_candidate(candidate, lowered):
+            continue
+        if _UUID_RE.fullmatch(candidate) or _HEX_DIGEST_RE.fullmatch(candidate):
+            continue
+        classes = (
+            any(ch.islower() for ch in candidate)
+            + any(ch.isupper() for ch in candidate)
+            + any(ch.isdigit() for ch in candidate)
+            + any(not ch.isalnum() for ch in candidate)
+        )
+        if classes >= 3 and _shannon_entropy(candidate) >= 3.8:
+            return True
+    return False
+
+
+class _CiWorkflowAnalyzer:
+    """Stateful indentation-aware YAML analyzer for CI supply-chain hazards."""
+
+    def __init__(self) -> None:
+        self._stack: list[tuple[int, str]] = []
+        self._saw_pr_target = False
+        self._checkout_step_indent: int | None = None
+
+    def reset_hunk(self) -> None:
+        self._stack.clear()
+        self._checkout_step_indent = None
+
+    def feed(self, text: str, *, is_added: bool) -> list[str]:
+        stripped = text.lstrip()
+        if not stripped or stripped.startswith("#"):
+            return []
+
+        raw_indent = len(text) - len(stripped)
+        is_list_item = stripped.startswith("- ") or stripped == "-"
+        body = (
+            stripped[2:].lstrip()
+            if stripped.startswith("- ")
+            else ("" if stripped == "-" else stripped)
+        )
+        content_indent = raw_indent + (len(stripped) - len(body)) if is_list_item else raw_indent
+
+        if is_list_item:
+            while self._stack and self._stack[-1][0] >= raw_indent:
+                self._stack.pop()
+            if self._checkout_step_indent is not None and raw_indent < self._checkout_step_indent:
+                self._checkout_step_indent = None
+        else:
+            while self._stack and self._stack[-1][0] >= content_indent:
+                self._stack.pop()
+            if self._checkout_step_indent is not None and content_indent < self._checkout_step_indent:
+                self._checkout_step_indent = None
+
+        enclosing_key = self._stack[-1][1] if self._stack else ""
+        in_env_block = enclosing_key == "env"
+        in_permissions_block = enclosing_key == "permissions"
+        in_checkout_with = (
+            enclosing_key == "with"
+            and self._checkout_step_indent is not None
+            and self._stack[-1][0] >= self._checkout_step_indent
+        )
+
+        if _CI_HAZARD_RULES[0][1].search(text):
+            self._saw_pr_target = True
+
+        hits: list[str] = []
+        if is_added:
+            for rule_name, pattern in _CI_HAZARD_RULES:
+                if not pattern.search(text):
+                    continue
+                if rule_name == "workflow-script-injection":
+                    env_match = _ENV_KEY_BINDING_RE.match(body)
+                    if (
+                        in_env_block
+                        and env_match
+                        and env_match.group(1).lower() not in _UNSAFE_SCRIPT_KEYS
+                    ):
+                        continue
+                hits.append(rule_name)
+            if in_permissions_block and _BROAD_WRITE_PERM_RE.match(body):
+                hits.append("workflow-broad-write-permission")
+            if self._saw_pr_target and in_checkout_with and _CHECKOUT_HEAD_REF_RE.match(body):
+                hits.append("workflow-pr-target-head-checkout")
+
+        if _CHECKOUT_USES_RE.match(body):
+            self._checkout_step_indent = content_indent
+
+        key_match = _YAML_KEY_LINE_RE.match(body)
+        if key_match:
+            key_name = key_match.group(1).lower()
+            rest_val = key_match.group(2).strip()
+            if rest_val.startswith("#"):
+                rest_val = ""
+            if rest_val in {"", "|", "|-", "|+", ">", ">-", ">+"}:
+                self._stack.append((content_indent, key_name))
+                if key_name == "uses" and _CHECKOUT_USES_RE.match(body):
+                    self._checkout_step_indent = content_indent
+        return hits
 
 
 class GuardError(ValueError):
@@ -454,45 +647,64 @@ def _parse_submodules_raw_z(data: bytes) -> set[str]:
     return submodules
 
 
-def _inspect_added_lines(
+def _inspect_diff_hunks(
     raw_diff: bytes,
     secret_files: set[str],
-) -> list[SecretFinding]:
+) -> tuple[list[SecretFinding], list[SecretFinding]]:
     findings: list[SecretFinding] = []
+    ci_hazards: list[SecretFinding] = []
     text = raw_diff.decode("utf-8", errors="replace")
     current_file = ""
     line_no = 0
     skip_current = False
+    is_ci_file = False
+    ci_analyzer = _CiWorkflowAnalyzer()
 
     for line in text.splitlines():
         if line.startswith("diff --git "):
             current_file = ""
             line_no = 0
             skip_current = False
+            is_ci_file = False
+            ci_analyzer = _CiWorkflowAnalyzer()
             continue
         if line.startswith("+++ "):
             target = line[4:].strip()
             if target == "/dev/null":
                 current_file = ""
                 skip_current = True
+                is_ci_file = False
             else:
                 current_file = _normalize_rel_path(target)
                 skip_current = current_file in secret_files
+                is_ci_file = bool(_CI_PATH_RE.search(current_file))
             continue
         if line.startswith("@@ "):
             match = _HUNK_RE.match(line)
             line_no = int(match.group(1)) if match else 0
+            ci_analyzer.reset_hunk()
             continue
         if line.startswith("+"):
+            added_text = line[1:]
             if not skip_current and current_file:
-                added_text = line[1:]
+                matched_vendor = False
                 for rule_name, pattern in _CREDENTIAL_RULES:
                     if pattern.search(added_text):
                         findings.append(SecretFinding(rule_name, current_file, line_no))
+                        matched_vendor = True
+                if not matched_vendor and _detect_high_entropy_secret(added_text):
+                    findings.append(
+                        SecretFinding("generic-high-entropy-secret", current_file, line_no)
+                    )
+            if is_ci_file and current_file:
+                for hazard_rule in ci_analyzer.feed(added_text, is_added=True):
+                    ci_hazards.append(SecretFinding(hazard_rule, current_file, max(1, line_no)))
             line_no += 1
         elif line.startswith(" "):
+            if is_ci_file:
+                ci_analyzer.feed(line[1:], is_added=False)
             line_no += 1
-    return findings
+    return findings, ci_hazards
 
 
 def _resolve_diff_range(
@@ -812,9 +1024,12 @@ def analyze_repo(
     findings: list[SecretFinding] = [
         SecretFinding("sensitive-file", path, 0) for path in sorted(secret_files)
     ]
-    findings.extend(_inspect_added_lines(raw_diff, secret_files))
+    hunk_secrets, ci_hazards = _inspect_diff_hunks(raw_diff, secret_files)
+    findings.extend(hunk_secrets)
     secret_alert_counts = dict(sorted(Counter(item.rule for item in findings).items()))
     secret_count = len(findings)
+    ci_hazard_counts = dict(sorted(Counter(item.rule for item in ci_hazards).items()))
+    ci_hazards_count = len(ci_hazards)
 
     additions = sum(item.additions for item in files)
     deletions = sum(item.deletions for item in files)
@@ -896,8 +1111,12 @@ def analyze_repo(
         },
         {
             "name": "ci-workflow-touch",
-            "status": "WARN" if ci_files > 0 else "PASS",
-            "detail": f"{ci_files} CI/workflow file(s) modified",
+            "status": "WARN" if (ci_files > 0 or ci_hazards_count > 0) else "PASS",
+            "detail": (
+                f"{ci_files} CI/workflow file(s) modified; {ci_hazards_count} supply-chain hazard(s)"
+                if ci_hazards_count > 0
+                else f"{ci_files} CI/workflow file(s) modified"
+            ),
         },
         {
             "name": "module-blast-radius",
@@ -942,20 +1161,25 @@ def analyze_repo(
         reason = "High-risk diff scope or secret warning; split and audit before approval."
     elif size_label == "L" or module_count >= 3:
         topology = TOPOLOGY_PARALLEL_MODULE_SPLIT
-        risk = RISK_HIGH if (zero_test_source_edit or ci_files > 0) else RISK_MEDIUM
+        risk = RISK_HIGH if (zero_test_source_edit or ci_files > 0 or ci_hazards_count > 0) else RISK_MEDIUM
         reason = "Multi-module or large change; review module boundaries then integrate."
     elif (
         size_label == "M"
         or zero_test_source_edit
         or ci_files > 0
+        or ci_hazards_count > 0
         or len(files) > 3
         or test_net_deletions > 0
         or shallow_clone
         or raw_truncated
     ):
         topology = TOPOLOGY_SEQUENTIAL_CHECKLIST
-        risk = RISK_MEDIUM
-        reason = "Run a sequential code, sensitive-path, and verification checklist review."
+        risk = RISK_HIGH if ci_hazards_count > 0 else RISK_MEDIUM
+        reason = (
+            f"{ci_hazards_count} CI supply-chain hazard(s) detected; audit triggers, permissions, and refs before approval."
+            if ci_hazards_count > 0
+            else "Run a sequential code, sensitive-path, and verification checklist review."
+        )
     else:
         topology = TOPOLOGY_SINGLE_PASS
         risk = RISK_LOW
@@ -986,6 +1210,7 @@ def analyze_repo(
             "test_files": test_files,
             "docs_files": docs_files,
             "ci_files": ci_files,
+            "ci_hazards": ci_hazards_count,
             "binary_files": binary_files,
             "submodule_files": submodule_files,
             "lockfiles_changed": lockfiles_changed,
@@ -1010,6 +1235,7 @@ def analyze_repo(
             zero_test_source_edit,
         ),
         "secret_alert_counts": secret_alert_counts,
+        "ci_hazard_counts": ci_hazard_counts,
     }
     if include_paths:
         body["modules_touched"] = modules
@@ -1018,6 +1244,10 @@ def analyze_repo(
         body["secret_alerts"] = [
             {"rule": item.rule, "file": item.file, "line": item.line}
             for item in findings[:50]
+        ]
+        body["ci_hazards"] = [
+            {"rule": item.rule, "file": item.file, "line": item.line}
+            for item in ci_hazards[:50]
         ]
 
     payload = {**body, "receipt_sha256": _canonical_digest(body)}

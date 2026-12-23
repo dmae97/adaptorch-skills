@@ -238,60 +238,85 @@ def _max_conflict_clique_lb(
     n = len(sorted_ids)
     if n <= 1:
         return sum(tasks[name].duration for name in sorted_ids)
-    weights = [tasks[name].duration for name in sorted_ids]
-    adj = [0] * n
+    raw_weights = [tasks[name].duration for name in sorted_ids]
+    raw_adj = [0] * n
     for i in range(n):
         ti = tasks[sorted_ids[i]]
         for j in range(i + 1, n):
             if ti.conflicts(tasks[sorted_ids[j]]):
-                adj[i] |= 1 << j
-                adj[j] |= 1 << i
+                raw_adj[i] |= 1 << j
+                raw_adj[j] |= 1 << i
 
-    order_idx = sorted(range(n), key=lambda idx: (-weights[idx], sorted_ids[idx]))
+    # Re-index by descending weight then degree so bit 0 is always heaviest.
+    order_idx = sorted(
+        range(n),
+        key=lambda idx: (-raw_weights[idx], -raw_adj[idx].bit_count(), sorted_ids[idx]),
+    )
+    inv_pos = [0] * n
+    for new_i, old_i in enumerate(order_idx):
+        inv_pos[old_i] = new_i
+    weights = [raw_weights[old_i] for old_i in order_idx]
+    adj = [0] * n
+    for new_i, old_i in enumerate(order_idx):
+        rem = raw_adj[old_i]
+        mapped = 0
+        while rem:
+            lsb = rem & -rem
+            mapped |= 1 << inv_pos[lsb.bit_length() - 1]
+            rem ^= lsb
+        adj[new_i] = mapped
+
     best = max(weights)
 
     # Seed with deterministic greedy cliques from every vertex.
-    for start in order_idx:
+    for start in range(n):
         total = weights[start]
         cands = adj[start]
-        for nxt in order_idx:
-            if cands & (1 << nxt):
-                total += weights[nxt]
-                cands &= adj[nxt]
+        while cands:
+            pick = cands & -cands
+            nxt = pick.bit_length() - 1
+            total += weights[nxt]
+            cands &= adj[nxt]
         best = max(best, total)
 
     steps = 0
     step_limit = 50_000
 
-    def _mask_weight(mask: int) -> int:
-        acc = 0
-        rem = mask
+    def _color_upper_bound(cands: int) -> int:
+        ub = 0
+        rem = cands
         while rem:
-            lsb = rem & -rem
-            acc += weights[lsb.bit_length() - 1]
-            rem ^= lsb
-        return acc
+            first = rem & -rem
+            first_idx = first.bit_length() - 1
+            # Vertices are weight-sorted descending, so first in each independent set is max-weight.
+            ub += weights[first_idx]
+            rem ^= first
+            avail = rem & ~adj[first_idx]
+            while avail:
+                pick = avail & -avail
+                idx = pick.bit_length() - 1
+                rem ^= pick
+                avail = (avail ^ pick) & ~adj[idx]
+        return ub
 
     def _search(cands: int, current_weight: int) -> None:
         nonlocal best, steps
         best = max(best, current_weight)
         if not cands or steps >= step_limit:
             return
-        upper = current_weight + _mask_weight(cands)
-        if upper <= best:
+        if current_weight + _color_upper_bound(cands) <= best:
             return
         rem = cands
         while rem and steps < step_limit:
             steps += 1
-            if current_weight + _mask_weight(rem) <= best:
+            if current_weight + _color_upper_bound(rem) <= best:
                 return
             pick = rem & -rem
             idx = pick.bit_length() - 1
             rem ^= pick
             _search(rem & adj[idx], current_weight + weights[idx])
 
-    initial_mask = (1 << n) - 1
-    _search(initial_mask, 0)
+    _search((1 << n) - 1, 0)
     return best
 
 
@@ -429,6 +454,192 @@ def _timeline_sort_key(
     return (makespan, is_barrier_fallback, sig)
 
 
+def _exact_schedule_bb(
+    tasks: dict[str, Task],
+    sorted_ids: list[str],
+    workers: int,
+    rank: dict[str, int],
+    initial_best_ms: int,
+    initial_timeline: list[dict[str, int | str]],
+    combined_lb: int,
+) -> tuple[int, list[dict[str, int | str]], bool]:
+    """Bounded deterministic branch-and-bound schedule refiner for small DAGs (n <= 18)."""
+    n = len(sorted_ids)
+    full_mask = (1 << n) - 1
+    id_to_idx = {name: i for i, name in enumerate(sorted_ids)}
+    dur = [tasks[name].duration for name in sorted_ids]
+    tail_after = [rank[name] - dur[i] for i, name in enumerate(sorted_ids)]
+    tail_full = [rank[name] for name in sorted_ids]
+    dep_mask = [0] * n
+    conflict_mask = [0] * n
+    for i, name in enumerate(sorted_ids):
+        for dep in tasks[name].deps:
+            dep_mask[i] |= 1 << id_to_idx[dep]
+        for j in range(i + 1, n):
+            if tasks[name].conflicts(tasks[sorted_ids[j]]):
+                conflict_mask[i] |= 1 << j
+                conflict_mask[j] |= 1 << i
+
+    best_ms = initial_best_ms
+    best_timeline = initial_timeline
+    states = 0
+    state_limit = 20_000
+    hit_limit = False
+    best_seen: dict[tuple[int, tuple[tuple[int, int], ...]], int] = {}
+
+    def _enumerate_launches(
+        ready: list[int],
+        limit_k: int,
+        max_subsets: int = 64,
+    ) -> tuple[list[tuple[int, ...]], bool]:
+        results: list[tuple[int, ...]] = []
+        capped = False
+
+        def _bt(pos: int, chosen: list[int], chosen_conflict: int) -> None:
+            nonlocal capped
+            if len(results) >= max_subsets:
+                capped = True
+                return
+            if chosen:
+                results.append(tuple(chosen))
+            if len(chosen) >= limit_k or pos >= len(ready):
+                return
+            for idx in range(pos, len(ready)):
+                task_i = ready[idx]
+                if chosen_conflict & (1 << task_i):
+                    continue
+                chosen.append(task_i)
+                _bt(idx + 1, chosen, chosen_conflict | conflict_mask[task_i])
+                chosen.pop()
+                if capped:
+                    return
+
+        _bt(0, [], 0)
+        # Prefer larger, higher-rank launches first to tighten best_ms quickly.
+        results.sort(
+            key=lambda sub: (-len(sub), -sum(tail_full[i] for i in sub), sub)
+        )
+        return results, capped
+
+    def _dfs(
+        now: int,
+        completed_mask: int,
+        started_mask: int,
+        active: tuple[tuple[int, int, int], ...],
+        entries: list[dict[str, int | str]],
+    ) -> None:
+        nonlocal best_ms, best_timeline, states, hit_limit
+        if best_ms == combined_lb:
+            return
+        if states >= state_limit:
+            hit_limit = True
+            return
+        states += 1
+
+        if active:
+            fin_now = [item for item in active if item[0] == now]
+            if fin_now:
+                for _, task_i, _ in fin_now:
+                    completed_mask |= 1 << task_i
+                active = tuple(item for item in active if item[0] != now)
+
+        if completed_mask == full_mask:
+            if now < best_ms:
+                best_ms = now
+                best_timeline = sorted(
+                    entries,
+                    key=lambda e: (int(e["start"]), int(e["worker"]), str(e["task"])),
+                )
+            elif now == best_ms:
+                cand_tl = sorted(
+                    entries,
+                    key=lambda e: (int(e["start"]), int(e["worker"]), str(e["task"])),
+                )
+                if _timeline_sort_key((now, 0, cand_tl)) < _timeline_sort_key(
+                    (best_ms, 0, best_timeline)
+                ):
+                    best_timeline = cand_tl
+            return
+
+        active_canon = tuple(sorted((end, task_i) for end, task_i, _ in active))
+        key = (completed_mask, active_canon)
+        prev = best_seen.get(key)
+        if prev is not None and prev <= now:
+            return
+        best_seen[key] = now
+
+        rem_work = 0
+        dep_lb = now
+        active_task_mask = 0
+        used_slots = 0
+        for end, task_i, slot in active:
+            active_task_mask |= 1 << task_i
+            used_slots |= 1 << slot
+            rem_work += end - now
+            cand_lb = end + tail_after[task_i]
+            dep_lb = max(dep_lb, cand_lb)
+        unstarted = full_mask ^ started_mask
+        rem = unstarted
+        while rem:
+            lsb = rem & -rem
+            idx = lsb.bit_length() - 1
+            rem ^= lsb
+            rem_work += dur[idx]
+            cand_lb = now + tail_full[idx]
+            dep_lb = max(dep_lb, cand_lb)
+        work_lb = now + (rem_work + workers - 1) // workers
+        if dep_lb >= best_ms or work_lb >= best_ms:
+            return
+
+        free_slots = [s for s in range(1, workers + 1) if not (used_slots & (1 << s))]
+        ready: list[int] = []
+        if free_slots:
+            rem = unstarted
+            while rem:
+                lsb = rem & -rem
+                idx = lsb.bit_length() - 1
+                rem ^= lsb
+                if (dep_mask[idx] & completed_mask) == dep_mask[idx] and not (
+                    conflict_mask[idx] & active_task_mask
+                ):
+                    ready.append(idx)
+
+        if ready and free_slots:
+            ready.sort(key=lambda idx: (-tail_full[idx], -dur[idx], idx))
+            subsets, capped = _enumerate_launches(ready, len(free_slots))
+            if capped:
+                hit_limit = True
+            for subset in subsets:
+                new_active = list(active)
+                new_started = started_mask
+                added = 0
+                for offset, task_i in enumerate(subset):
+                    slot = free_slots[offset]
+                    end = now + dur[task_i]
+                    new_active.append((end, task_i, slot))
+                    new_started |= 1 << task_i
+                    entries.append(
+                        {"task": sorted_ids[task_i], "worker": slot, "start": now, "end": end}
+                    )
+                    added += 1
+                nxt_now = min(item[0] for item in new_active)
+                _dfs(nxt_now, completed_mask, new_started, tuple(new_active), entries)
+                for _ in range(added):
+                    entries.pop()
+                if best_ms == combined_lb or states >= state_limit:
+                    if states >= state_limit:
+                        hit_limit = True
+                    return
+
+        if active:
+            nxt_now = min(item[0] for item in active)
+            _dfs(nxt_now, completed_mask, started_mask, active, entries)
+
+    _dfs(0, 0, 0, (), [])
+    exhausted = (best_ms == combined_lb) or (not hit_limit)
+    return best_ms, best_timeline, exhausted
+
+
 def plan(data: Any) -> dict[str, Any]:
     tasks, workers = parse(data)
     sorted_ids = sorted(tasks)
@@ -491,6 +702,7 @@ def plan(data: Any) -> dict[str, Any]:
     )
 
     conflict_degree: dict[str, int] = {name: 0 for name in sorted_ids}
+    conflict_weight: dict[str, int] = {name: 0 for name in sorted_ids}
     incomparable_conflict_pairs = 0
     for idx, left in enumerate(sorted_ids):
         for right in sorted_ids[idx + 1 :]:
@@ -500,14 +712,33 @@ def plan(data: Any) -> dict[str, Any]:
                 incomparable_conflict_pairs += 1
                 conflict_degree[left] += 1
                 conflict_degree[right] += 1
+                conflict_weight[left] += tasks[right].duration
+                conflict_weight[right] += tasks[left].duration
 
     timeline_priority = sorted(
         sorted_ids, key=lambda key: (-rank[key], -conflict_degree[key], key)
     )
+    edf_priority = sorted(
+        sorted_ids, key=lambda key: (int(task_metrics[key]["latest_start"]), -tasks[key].duration, key)
+    )
+    lpt_priority = sorted(
+        sorted_ids, key=lambda key: (-tasks[key].duration, -rank[key], key)
+    )
+    contention_priority = sorted(
+        sorted_ids,
+        key=lambda key: (-(rank[key] + conflict_weight[key]), -conflict_degree[key], key),
+    )
     wave_order = [name for wave in waves for name in wave]
     candidates: list[tuple[int, int, list[dict[str, int | str]]]] = []
     seen_orders: set[tuple[str, ...]] = set()
-    for order_cand in (timeline_priority, priority, wave_order):
+    for order_cand in (
+        timeline_priority,
+        priority,
+        edf_priority,
+        lpt_priority,
+        contention_priority,
+        wave_order,
+    ):
         key_order = tuple(order_cand)
         if key_order in seen_orders:
             continue
@@ -521,6 +752,26 @@ def plan(data: Any) -> dict[str, Any]:
     total_work = sum(task.duration for task in tasks.values())
     work_lb = (total_work + workers - 1) // workers
     combined_lb = max(makespan_lb, work_lb, conflict_lb)
+    schedule_optimal = timeline_makespan == combined_lb
+    if len(tasks) <= 18 and not schedule_optimal:
+        bb_ms, bb_tl, exhausted = _exact_schedule_bb(
+            tasks,
+            sorted_ids,
+            workers,
+            rank,
+            timeline_makespan,
+            timeline,
+            combined_lb,
+        )
+        if bb_ms < timeline_makespan or (
+            bb_ms == timeline_makespan
+            and _timeline_sort_key((bb_ms, 0, bb_tl))
+            < _timeline_sort_key((timeline_makespan, 0, timeline))
+        ):
+            timeline_makespan = bb_ms
+            timeline = bb_tl
+        schedule_optimal = (timeline_makespan == combined_lb) or exhausted
+    optimality_gap = timeline_makespan - combined_lb
     missing = sorted(name for name, task in tasks.items() if not task.declared)
 
     return {
@@ -559,6 +810,8 @@ def plan(data: Any) -> dict[str, Any]:
         "timeline_makespan": timeline_makespan,
         "barrier_overhead": duration - timeline_makespan,
         "worker_utilization": round(total_work / (workers * timeline_makespan), 4),
+        "schedule_optimal": schedule_optimal,
+        "optimality_gap": optimality_gap,
     }
 
 

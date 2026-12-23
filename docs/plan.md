@@ -66,7 +66,7 @@ dependency bound. If audit must examine the new parser, add parser to its
   - `redundant_dependencies`: edges already implied transitively by other prerequisites
   - `contested_paths` (up to 32) and `lower_bounds` (`dependency`, `work`, `conflict`, `combined`)
   - `dag_metrics`: `node_count`, `edge_count`, `redundant_edge_count`, `structural_depth`, `asap_width`, `planned_wave_width`, `total_work`, `parallelism_ratio`, `incomparable_conflict_pairs`
-  - `timeline`, `timeline_makespan`, `barrier_overhead`, and `worker_utilization` from a conflict-aware event-driven list schedule
+  - `timeline`, `timeline_makespan`, `barrier_overhead`, `worker_utilization`, `schedule_optimal`, and `optimality_gap` from a 6-heuristic conflict-aware event-driven list schedule portfolio plus bounded exact branch-and-bound refinement (`n <= 18`)
 - Each delay names the first blocker seen for a candidate and its one-based wave.
   Capacity limits can stop consideration early, so the list does not enumerate every conflict.
 - Invalid plan data or CLI usage returns exit 2 and a JSON `error` without a partial
@@ -86,12 +86,12 @@ one task writes a path that overlaps another task's reads or writes. Stop fillin
 the wave at the worker limit. The wave takes the maximum duration of its members.
 Sum those maxima to get the barrier schedule estimate.
 
-The planner also computes an event-driven non-barrier `timeline` across deterministic priorities (`(-rank, -conflict_degree, id)`, `(-rank, id)`, and wave order) plus the barrier wave schedule fallback, choosing the minimum makespan so `timeline_makespan <= planned_duration` (`barrier_overhead >= 0`).
+The planner also computes an event-driven non-barrier `timeline` across 6 deterministic priorities (`(-rank, -conflict_degree, id)`, `(-rank, id)`, CPM earliest-`latest_start`/EDF, LPT, contention-weighted criticality, and wave order) plus the barrier wave schedule fallback, choosing the minimum makespan so `timeline_makespan <= planned_duration` (`barrier_overhead >= 0`). When `n <= 18` and that portfolio has a positive gap above `lower_bounds.combined`, a bounded deterministic branch-and-bound refiner (20,000-state cap, symmetry-broken worker slots, dominance memoization) searches for a tighter schedule and sets `schedule_optimal: true` only when `timeline_makespan == combined` or the search completed without hitting any cap.
 
 For every normalized path touched by a write, all writers on that path or its
 ancestors form a mutual-exclusion clique, and every pure reader on that chain
 conflicts with every writer in that clique. `lower_bounds.conflict` takes the
-maximum of per-chain bounds and a bounded branch-and-bound maximum-weight clique
+maximum of per-chain bounds and a weighted-coloring branch-and-bound maximum-weight clique
 bound over the pairwise conflict graph (capturing cross-path conflict triangles).
 `lower_bounds.combined` is `max(dependency, work, conflict)`.
 

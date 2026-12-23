@@ -256,22 +256,60 @@ def _claim_verdict(
     supporting: list[Source],
     conflicting: list[Source],
     non_model_support_roots: int,
+    effective_primary_support: int,
+    effective_primary_conflict: int,
 ) -> str:
-    primary_support = sum(1 for src in supporting if src.kind in PRIMARY_KINDS)
-    primary_conflict = sum(1 for src in conflicting if src.kind in PRIMARY_KINDS)
     if supporting and conflicting:
         return "contested"
-    if conflicting and primary_conflict >= 1:
+    if conflicting and effective_primary_conflict >= 1:
         return "refuted_by_primary"
     if not supporting:
         return "unsupported"
-    if all(src.kind == "model_output" for src in supporting):
+    if non_model_support_roots == 0:
         return "model_only_unverified"
-    if non_model_support_roots >= 2 and primary_support >= 1:
+    if non_model_support_roots >= 2 and effective_primary_support >= 1:
         return "corroborated"
-    if primary_support >= 1:
+    if effective_primary_support >= 1:
         return "single_source_supported"
     return "secondary_only"
+
+
+def _non_model_roots(src_id: str, roots: dict[str, frozenset[str]]) -> frozenset[str]:
+    return frozenset(key for key in roots[src_id] if not key.startswith("model:"))
+
+
+def _single_point_of_failure_roots(
+    supporting: list[Source],
+    conflicting: list[Source],
+    roots: dict[str, frozenset[str]],
+    base_verdict: str,
+    effective_primary_conflict: int,
+) -> list[str]:
+    if base_verdict not in {"corroborated", "single_source_supported", "secondary_only"}:
+        return []
+    candidate_roots = sorted({key for src in supporting for key in roots[src.id]})
+    spofs: list[str] = []
+    for removed in candidate_roots:
+        rem_sup = [src for src in supporting if any(k != removed for k in roots[src.id])]
+        rem_non_model = {
+            k for src in rem_sup for k in roots[src.id] if k != removed and not k.startswith("model:")
+        }
+        rem_eff_primary = sum(
+            1
+            for src in rem_sup
+            if src.kind in PRIMARY_KINDS
+            and any(k != removed and not k.startswith("model:") for k in roots[src.id])
+        )
+        degraded = _claim_verdict(
+            rem_sup,
+            conflicting,
+            len(rem_non_model),
+            rem_eff_primary,
+            effective_primary_conflict,
+        )
+        if degraded != base_verdict:
+            spofs.append(removed)
+    return spofs
 
 
 def synthesize(data: Any) -> dict[str, Any]:
@@ -303,12 +341,29 @@ def synthesize(data: Any) -> dict[str, Any]:
         raw_sup, ind_sup, shared_sup = _cluster_counts(supporting_ids, roots)
         raw_con, ind_con, shared_con = _cluster_counts(conflicting_ids, roots)
         non_model_sup_roots = len(
-            {root_key for sid in supporting_ids for root_key in roots[sid] if not root_key.startswith("model:")}
+            {root_key for sid in supporting_ids for root_key in _non_model_roots(sid, roots)}
         )
-        primary_sup = sorted(src.id for src in supporting if src.kind in PRIMARY_KINDS)
-        primary_con = sorted(src.id for src in conflicting if src.kind in PRIMARY_KINDS)
-        verdict = _claim_verdict(supporting, conflicting, non_model_sup_roots)
-        echo_detected = bool(shared_sup)
+        primary_sup = sorted(
+            src.id
+            for src in supporting
+            if src.kind in PRIMARY_KINDS and _non_model_roots(src.id, roots)
+        )
+        primary_con = sorted(
+            src.id
+            for src in conflicting
+            if src.kind in PRIMARY_KINDS and _non_model_roots(src.id, roots)
+        )
+        verdict = _claim_verdict(
+            supporting,
+            conflicting,
+            non_model_sup_roots,
+            len(primary_sup),
+            len(primary_con),
+        )
+        spof_roots = _single_point_of_failure_roots(
+            supporting, conflicting, roots, verdict, len(primary_con)
+        )
+        echo_detected = bool(shared_sup) or bool(shared_con)
 
         claim_verdicts[claim_id] = verdict
         claim_support_primary[claim_id] = set(primary_sup)
@@ -356,6 +411,7 @@ def synthesize(data: Any) -> dict[str, Any]:
             },
             "inconclusive_sources": inconclusive_ids,
             "echo_chamber_detected": echo_detected,
+            "single_point_of_failure_roots": spof_roots,
             "evidence": evidence_table,
         })
 
@@ -375,7 +431,7 @@ def synthesize(data: Any) -> dict[str, Any]:
             if claim_verdicts[cid] in {"corroborated", "single_source_supported"}
         ]
         resolved = len(grounded) == 1 and all(
-            claim_verdicts[cid] in {"refuted_by_primary", "unsupported"}
+            claim_verdicts[cid] == "refuted_by_primary"
             or bool(claim_support_primary[grounded[0]] & claim_conflict_primary[cid])
             for cid in ordered
             if cid != grounded[0]

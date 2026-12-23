@@ -58,6 +58,7 @@ def render(root: Path = ROOT) -> dict[str, str]:
         "version": plugin["version"],
         "repository": URL,
         "license": f"{URL}/blob/main/LICENSE",
+        "license_spdx": "MIT",
         "skills": rows,
     }
     llms = [
@@ -80,7 +81,7 @@ def render(root: Path = ROOT) -> dict[str, str]:
         f"- [Local PR guard]({URL}/blob/main/docs/pr-guard.md): Read-only diff checks and Zero-Source digest.",
         f"- [Claim synthesis]({URL}/blob/main/docs/synthesize.md): Provenance deduplication and competing claims.",
         f"- [Selection evaluation]({URL}/blob/main/docs/selection.md): Sample and limitations.",
-        f"- [License]({URL}/blob/main/LICENSE): Installation and use permitted. Redistribution restricted.",
+        f"- [License]({URL}/blob/main/LICENSE): MIT License (Copyright (c) 2026 ClassicMate).",
         "",
         "## Install and ecosystem",
         "",

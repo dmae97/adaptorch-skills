@@ -26,23 +26,25 @@ def _unquote(value: str) -> str:
 
 def parse_skill_frontmatter(text: str) -> tuple[dict[str, str], str]:
     """Parse YAML-subset key: value frontmatter from a SKILL.md document."""
-    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
-    if not normalized.startswith("---\n"):
+    cleaned = text.removeprefix("\ufeff")
+    normalized = cleaned.replace("\r\n", "\n").replace("\r", "\n")
+    lines = normalized.split("\n")
+    if not lines or lines[0].rstrip(" \t") != "---":
         raise ValueError("Missing opening frontmatter delimiter")
-    rest = normalized[4:]
-    end_idx = rest.find("\n---\n")
-    if end_idx != -1:
-        header = rest[:end_idx]
-        body = rest[end_idx + 5 :]
-    elif rest.endswith("\n---"):
-        header = rest[:-4]
-        body = ""
-    else:
+    end_line = -1
+    for idx in range(1, len(lines)):
+        if lines[idx].rstrip(" \t") == "---":
+            end_line = idx
+            break
+    if end_line == -1:
         raise ValueError("Missing closing frontmatter delimiter")
+    header = "\n".join(lines[1:end_line])
+    body = "\n".join(lines[end_line + 1 :])
 
     fields: dict[str, str] = {}
     for line in header.splitlines():
-        if not line.strip():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
             continue
         if ":" not in line or line[0].isspace():
             raise ValueError(f"Malformed frontmatter line: {line!r}")
@@ -63,7 +65,8 @@ def parse_skill_frontmatter(text: str) -> tuple[dict[str, str], str]:
 
 def parse_openai_yaml(text: str) -> dict[str, str]:
     """Parse interface fields from an agents/openai.yaml metadata file."""
-    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    cleaned = text.removeprefix("\ufeff")
+    normalized = cleaned.replace("\r\n", "\n").replace("\r", "\n")
     in_interface = False
     interface_indent: int | None = None
     fields: dict[str, str] = {}

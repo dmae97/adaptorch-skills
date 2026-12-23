@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import signal
 import stat
 import subprocess
 import sys
@@ -255,6 +256,19 @@ def worker(path: Path, selectors: list[str]) -> int:
     return 0 if failed == 0 and errors == 0 else 1
 
 
+def _kill_process_group(proc: subprocess.Popen[bytes]) -> None:
+    try:
+        if os.name != "nt":
+            os.killpg(proc.pid, signal.SIGKILL)
+        else:
+            proc.kill()
+    except OSError:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+
 def observe(
     selectors: list[str],
     timeout: int,
@@ -267,7 +281,7 @@ def observe(
                 "worker = runpy.run_path(sys.argv[1])['worker']; "
                 "sys.exit(worker(pathlib.Path(sys.argv[2]),sys.argv[3:]))"
             )
-            run = subprocess.run(
+            proc = subprocess.Popen(
                 [
                     sys.executable,
                     "-I",
@@ -281,15 +295,21 @@ def observe(
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                timeout=timeout,
-                check=False,
+                start_new_session=(os.name != "nt"),
             )
-        except subprocess.TimeoutExpired:
-            return "timeout", None, None
+            try:
+                returncode = proc.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                _kill_process_group(proc)
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
+                return "timeout", None, None
         except OSError:
             return "unavailable", None, None
         if (
-            run.returncode not in (0, 1)
+            returncode not in (0, 1)
             or not report.is_file()
             or report.stat().st_size > 1024
         ):
@@ -297,7 +317,7 @@ def observe(
         loaded: Any = json.loads(report.read_bytes())
         if not isinstance(loaded, dict):
             return "error", None, None
-        return "completed", run.returncode, loaded
+        return "completed", returncode, loaded
 
 
 def abort(verdict: str, reason: str) -> int:

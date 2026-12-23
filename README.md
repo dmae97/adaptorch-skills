@@ -89,7 +89,7 @@ python tools/plan.py --input examples/tasks.json
 
 - **Installation** copies skill instructions and UI metadata via the skills CLI. The Python helpers require a separate clone. No hooks, CI workflows or remote connections are installed. The installer and your agent have their own network and data settings.
 - **Local verification** uses your repository's test runner and your agent's existing permissions. Review commands before allowing them. Project tests can read files and use the network. A written summary carries no independent attestation.
-- **Optional integrations** include a read-only [GitHub Action](https://github.com/dmae97/adaptorch-action) (v1.2.1) and a companion [MCP server and CLI](https://github.com/dmae97/Adaptorch-MCP) for an existing, authorized [AdaptOrch](https://adaptorch.com) connection. Remote work requires explicit approval of the destination, data and budget.
+- **Optional integrations** include a read-only [GitHub Action](https://github.com/dmae97/adaptorch-action) (v1.2.2) and a companion [MCP server and CLI](https://github.com/dmae97/Adaptorch-MCP) for an existing, authorized [AdaptOrch](https://adaptorch.com) connection. Remote work requires explicit approval of the destination, data and budget.
 
 ## For AI coding agents (Claude Code, Codex, Cursor, Copilot, OpenCode)
 
@@ -120,7 +120,7 @@ All CLI outputs are JSON on stdout with fixed reason codes and never echo secret
 | Catches skipped, empty, and stale runs | Yes (`check_run.py`, `junit_evidence.py`) | No | No |
 | Conflict-clique DAG scheduling | Yes (`plan.py`, `barrier_overhead >= 0`) | No | No |
 | Model echo-chamber provenance checks | Yes (`synthesize.py`) | No | No |
-| Local Zero-Source PR digest & 19 secret rules | Yes (`pr_guard.py`) | No | Code leaves runner |
+| Local Zero-Source PR digest, 19 secret + entropy rules & 6 CI hazard rules | Yes (`pr_guard.py`) | No | Code leaves runner |
 | Proves semantic correctness | No (`is_correctness_proof: false`) | No | No |
 
 ## Frequently asked questions
@@ -141,4 +141,4 @@ Use AdaptOrch Skills locally in your coding agent for task planning, test verifi
 
 [Share a minimal example](CONTRIBUTING.md) where a command looked successful but the intended check never ran. A redacted summary and the runner version are enough.
 
-[Installation and use license](LICENSE) · Personal and internal business use permitted. Please link to this repository instead of redistributing its files.
+[MIT License](LICENSE) · Copyright (c) 2026 ClassicMate.
