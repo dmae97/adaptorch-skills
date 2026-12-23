@@ -149,6 +149,13 @@ class EvidenceTests(unittest.TestCase):
         )
         self.assertNotIn("shipping", json.dumps(result))
 
+    def test_a_run_with_thousands_of_passes_can_name_them_all(self):
+        passed = [f"shipping.TestRates.test_the_rate_for_country_{n}" for n in range(5000)]
+        record = observation(counts=counts(5000), requested_ids=passed[-1:], passed_ids=passed)
+        self.assertEqual(evaluate(encode(record))["verdict"], "pass")
+        record["requested_ids"] = ["shipping.other"]
+        self.assertEqual(evaluate(encode(record))["reason"], "coverage_gap")
+
     def test_reject_ambiguous_fields(self):
         for change in (
             {"exit_code": False},

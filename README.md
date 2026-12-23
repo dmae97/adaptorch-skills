@@ -18,7 +18,7 @@ Run this in your project. You need Node.js 22.20 or newer.
 npx skills add dmae97/adaptorch-skills --skill adaptorch-verify
 ```
 
-Choose your agent when prompted, or add `-a codex`, `-a claude-code` or `-a cursor` (Grok Build).
+Choose your agent when prompted, or add `-a codex`, `-a claude-code` or `-a cursor` (Grok Build, formerly Cursor). If Grok Build in the terminal does not list the skill, install it with `-a grok -g`, which puts it in `~/.agents/skills/` in your home folder.
 
 The installer also shows security scan results. On 22 December 2026 Snyk rated this skill Medium, because it reads Git changes and test output that other people may have written. The skill tells your agent to treat that text as data, but an agent can still be misled. With that rating the question `Proceed with installation anyway?` starts on No, and pressing Enter cancels the install. Read the [Snyk finding](https://www.skills.sh/dmae97/adaptorch-skills/adaptorch-verify/security/snyk) and choose Yes only if you accept it.
 
@@ -26,7 +26,7 @@ Then ask in a repository you trust, because its tests run with your agent's perm
 
 > Use adaptorch-verify on my current change. Run the relevant local tests once. Tell me what passed, what was skipped, and what evidence is still missing.
 
-In Claude Code you can also type `/adaptorch-verify`, and in Codex `$adaptorch-verify`. Expect an answer shaped like this one. It is the example from the skill file, not a recorded session.
+In Claude Code you can also type `/adaptorch-verify`, in Codex `$adaptorch-verify`. Expect an answer shaped like this one. It is the example from the skill file, not a recorded session.
 
 | Field | Example |
 | --- | --- |
@@ -102,11 +102,13 @@ Install all five with `npx skills add dmae97/adaptorch-skills --skill "*"`. In C
 
 ## When to use something else
 
-- **You want a check on every pull request, with no agent involved.** Use the [AdaptOrch PR Guard](https://github.com/dmae97/adaptorch-action) GitHub Action. It warns when source changes and no test file does, or when test files shrink next to added or edited source lines.
+- **You want a check on every pull request, with no agent involved.** Use our [AdaptOrch PR Guard](https://github.com/dmae97/adaptorch-action) GitHub Action. It warns when source changes and no test file does, or when test files shrink next to added or edited source lines.
 - **Your agent claims success without running anything.** Use `verification-before-completion` from [superpowers](https://github.com/obra/superpowers). It makes the agent run the check first. adaptorch-verify looks at what that check really covered. You can use both.
 - **You want new tests.** These skills check evidence. They do not write tests.
 - **You want proof that the code is correct.** A passing assertion covers one case. No skill can turn that into a guarantee.
 - **You want a sandbox.** Your tests run with your agent's permissions.
+
+We also run AdaptOrch, a hosted service with paid plans. The skills do not need it.
 
 ## Optional local tools
 
@@ -133,7 +135,7 @@ In one session an agent saw only the skill names and descriptions and answered a
 
 ## What runs where
 
-- **Installing** adds two text files per skill and a `skills-lock.json` to your project. With the installer's defaults the files go to `.agents/skills/`, which Codex and Grok Build read, and Claude Code gets a link in `.claude/skills/`. With `-a claude-code` the files go to `.claude/skills/` instead. No hooks, workflows or remote connections are added.
+- **Installing** adds two text files per skill and a `skills-lock.json` to your project. With the installer's defaults the files go to `.agents/skills/`, which Codex and the Agents Window of Grok Build read, and Claude Code gets a link in `.claude/skills/`. With `-a claude-code` the files go to `.claude/skills/` instead. With `-g` they go to your home folder, where every project can use them, and your project gets no new file. No hooks, workflows or remote connections are added.
 - **The installer** is `skills`, a separate tool from Vercel. It sends anonymous usage data and asks skills.sh for the scan results unless you set `DISABLE_TELEMETRY=1`. It may offer its own `find-skills` skill at the end, and it keeps your last choices in `~/.agents/.skill-lock.json`.
 - **The Claude Code plugin** copies this whole repository into Claude Code's plugin folder.
 - **Removing** is `npx skills remove adaptorch-verify`. Add `-g` if you installed with `-g`. For the plugin, use `/plugin uninstall adaptorch-skills@adaptorch-skills`.

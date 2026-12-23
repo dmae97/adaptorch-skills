@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tools.evidence import evaluate
 from tools.junit_evidence import evaluate_junit, parse_junit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -69,6 +70,7 @@ class JUnitEvidenceTests(unittest.TestCase):
             xml,
             recorded=SNAP_A,
             current=SNAP_A,
+            exit_code=0,
             requested_ids=["shipping.rates.test_standard"],
             include_observation=True,
         )
@@ -79,6 +81,7 @@ class JUnitEvidenceTests(unittest.TestCase):
             xml,
             recorded=SNAP_A,
             current=SNAP_A,
+            exit_code=0,
             requested_ids=["shipping.rates.test_express"],
         )
         self.assertEqual((gap["verdict"], gap["reason"], gap["missing_count"]), ("inconclusive", "coverage_gap", 1))
@@ -102,6 +105,141 @@ class JUnitEvidenceTests(unittest.TestCase):
             )
             self.assertEqual((code, res["verdict"], res["reason"]), (2, "invalid", reason))
 
+    def test_only_the_case_with_the_requested_name_meets_the_request(self) -> None:
+        snap = json.dumps(SNAP_A)
+
+        def verdict(names: tuple[str, ...], *request: str) -> tuple[int, object, object]:
+            cases = "".join(f'<testcase classname="test_ship" name="{name}"/>' for name in names)
+            code, result = _run_cli(
+                "--junit", "-", "--recorded", snap, "--current", snap, "--exit-code", "0", *request,
+                stdin_bytes=f"<testsuite>{cases}</testsuite>".encode(),
+            )
+            return code, result["verdict"], result["reason"]
+
+        fee, discount = "test_\ubc30\uc1a1\ube44", "test_\ud560\uc778"
+        passed, gap = (0, "pass", "observed_pass"), (2, "inconclusive", "coverage_gap")
+        pairs = [(fee, discount), ("test_rate[+]", "test_rate[*]"), ("rate 1", "rate_1"), ("rate_1", "rate 1"),
+                 ("rate", "rate "), ("n" * 200 + "a", "n" * 200 + "b")]
+        for wanted, other in pairs:
+            with self.subTest(wanted=wanted, other=other):
+                request = ("--requested-id", f"test_ship.{wanted}")
+                self.assertEqual(verdict((wanted, other), *request), passed)
+                self.assertEqual(verdict((wanted,), *request), passed)
+                self.assertEqual(verdict((other,), *request), gap)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ids.txt"
+            path.write_text(f"test_ship.{fee}\ntest_ship.test_rate[+]\n", encoding="utf-8")
+            self.assertEqual(verdict((fee, "test_rate[+]", discount), "--requested-ids-file", str(path)), passed)
+            self.assertEqual(verdict((fee, "test_rate[*]", discount), "--requested-ids-file", str(path)), gap)
+        self.assertEqual(verdict((fee,), "--requested-id", ""), (2, "invalid", "invalid_ids"))
+        self.assertEqual(verdict((fee,), "--requested-id", "a b", "--requested-id", "a b"), (2, "invalid", "duplicate_id"))
+
+    def test_the_names_in_the_guide_can_be_requested_as_the_report_has_them(self) -> None:
+        guide = (ROOT / "docs" / "junit-evidence.md").read_text(encoding="utf-8")
+        for classname, name in (("example.com/ship", "TestTable/standard"), ("test/ship.test.ts", "rates > standard"), ("test_ship", "test_\ubc30\uc1a1\ube44")):
+            with self.subTest(name):
+                self.assertIn(f"`{classname}.{name}`", guide)
+                xml = f'<testsuite><testcase classname="{classname}" name="{name.replace(">", "&gt;")}"/></testsuite>'.encode()
+                snap = json.dumps(SNAP_A)
+                common = ("--junit", "-", "--recorded", snap, "--current", snap, "--exit-code", "0")
+                code, result = _run_cli(*common, "--requested-id", f"{classname}.{name}", "--include-observation", stdin_bytes=xml)
+                self.assertEqual((code, result["scope"]), (0, "requested"))
+                # The ID in the observation names the same case.
+                _, ids, _ = parse_junit(xml)
+                self.assertEqual(result["observation"]["requested_ids"], ids)
+                self.assertRegex(ids[0], r"^[a-z][A-Za-z_.]*_[0-9a-f]{12}$")
+                self.assertEqual(_run_cli(*common, "--requested-id", ids[0], stdin_bytes=xml)[0], 0)
+
+    def test_a_name_that_the_report_lists_twice_cannot_be_requested(self) -> None:
+        cases = (
+            '<testcase classname="ops" name="total"/><testcase classname="ops" name="rate"/>'
+            '<testcase classname="ops" name="rate"/><testcase classname="ops" name="rate"/>'
+        )
+        xml = f"<testsuite>{cases}</testsuite>".encode()
+        with self.assertRaisesRegex(ValueError, "duplicate_id"):
+            evaluate_junit(xml, recorded=SNAP_A, current=SNAP_A, exit_code=0, requested_ids=["ops.rate"])
+        for request, reason in ((["ops.total"], "observed_pass"), (["ops.rate:1"], "coverage_gap")):
+            with self.subTest(request):
+                result = evaluate_junit(
+                    xml, recorded=SNAP_A, current=SNAP_A, exit_code=0, requested_ids=request, include_observation=True
+                )
+                self.assertEqual((result["reason"], result["counts"]["passed"]), (reason, 4))
+                again = evaluate(json.dumps(result["observation"]).encode())
+                self.assertEqual((again["verdict"], again["reason"]), (result["verdict"], reason))
+
+    def test_a_large_report_can_be_checked_for_one_case(self) -> None:
+        cases = "".join(f'<testcase classname="ship.TestRates" name="test_the_rate_for_country_{n:04}"/>' for n in range(1500))
+        for request, verdict in (("ship.TestRates.test_the_rate_for_country_0007", "pass"), ("ship.other", "inconclusive")):
+            with self.subTest(request):
+                result = evaluate_junit(
+                    f"<testsuite>{cases}</testsuite>".encode(), recorded=SNAP_A, current=SNAP_A, exit_code=0,
+                    requested_ids=[request], include_observation=True,
+                )
+                self.assertEqual((result["verdict"], result["counts"]["total"]), (verdict, 1500))
+                # The other tools read this observation again.
+                self.assertEqual(evaluate(json.dumps(result["observation"]).encode())["verdict"], verdict)
+
+    def test_a_pass_that_needed_a_retry_is_not_a_pass(self) -> None:
+        flaky = '<testcase classname="ship" name="retried"><flakyFailure type="test failure">501</flakyFailure></testcase>'
+        flaky_error = flaky.replace("flakyFailure", "flakyError")
+        steady = '<testcase classname="ship" name="steady"/>'
+        broken = '<testcase classname="ship" name="broken"><failure/></testcase>'
+
+        def verdict(cases: str, head: str, code: int = 0, ids: list[str] | None = None) -> tuple[str, str]:
+            result = evaluate_junit(
+                f"<testsuite {head}>{cases}</testsuite>".encode(),
+                recorded=SNAP_A, current=SNAP_A, exit_code=code, requested_ids=ids,
+            )
+            return result["verdict"], result["reason"]
+
+        self.assertEqual(verdict(flaky + steady, 'tests="2" failures="0"'), ("inconclusive", "retried"))
+        self.assertEqual(verdict(flaky_error + steady, 'tests="2" errors="0"'), ("inconclusive", "retried"))
+        self.assertEqual(verdict(flaky + steady, 'tests="2"', ids=["ship.retried"]), ("inconclusive", "retried"))
+        self.assertEqual(verdict(flaky + steady, 'tests="2"', ids=["ship.steady"]), ("pass", "observed_pass"))
+        self.assertEqual(verdict(flaky + broken, 'tests="2" failures="1"', code=100), ("fail", "test_failure"))
+
+    def test_a_case_that_the_runner_marks_as_not_run_is_not_a_pass(self) -> None:
+        # GoogleTest and Abseil list a disabled test without a <skipped> element, and with skipped="0" in the header.
+        for mark in ('status="notrun" result="suppressed"', 'status="notrun"', 'status="Disabled"', 'result="skipped"'):
+            xml = (
+                '<testsuites tests="2" failures="0" disabled="1" skipped="0" errors="0">'
+                '<testsuite name="Ship" tests="2" failures="0" disabled="1" skipped="0" errors="0">'
+                '<testcase classname="Ship" name="rate" status="run" result="completed"/>'
+                f'<testcase classname="Ship" name="DISABLED_rate" {mark}/></testsuite></testsuites>'
+            ).encode()
+            for request, verdict in ((None, "coverage_gap"), (["Ship.DISABLED_rate"], "coverage_gap"), (["Ship.rate"], "observed_pass")):
+                with self.subTest(mark=mark, request=request):
+                    result = evaluate_junit(xml, recorded=SNAP_A, current=SNAP_A, exit_code=0, requested_ids=request)
+                    self.assertEqual((result["reason"], result["counts"]["skipped"]), (verdict, 1))
+
+    def test_a_missing_exit_code_or_a_second_report_gives_no_pass(self) -> None:
+        snap = json.dumps(SNAP_A)
+        xml = b'<testsuite tests="1"><testcase classname="a" name="b"/></testsuite>'
+        common = ("--recorded", snap, "--current", snap, "--junit", "-")
+        for extra, code, verdict, reason in [
+            (("--exit-code", "0"), 0, "pass", "observed_pass"),
+            ((), 2, "inconclusive", "missing_observation"),
+            (("--exit-code", "0", "--junit", "-"), 2, "invalid", "usage"),
+        ]:
+            with self.subTest(extra):
+                exit_code, result = _run_cli(*common, *extra, stdin_bytes=xml)
+                self.assertEqual((exit_code, result["verdict"], result["reason"]), (code, verdict, reason))
+
+    def test_odd_numbers_and_deep_nesting_are_invalid_input(self) -> None:
+        snap = json.dumps(SNAP_A)
+        case = '<testcase classname="a" name="b"/>'
+        deep = "<testsuite>" * 5000 + case + "</testsuite>" * 5000
+        for xml, code, reason in [
+            (f'<testsuite tests="{"9" * 5000}">{case}</testsuite>', "0", "inconsistent_junit"),
+            (deep, "0", "invalid_junit"),
+            (f'<testsuite tests="1">{case}</testsuite>', "9" * 5000, "invalid_exit"),
+        ]:
+            with self.subTest(reason=reason):
+                exit_code, result = _run_cli(
+                    "--junit", "-", "--recorded", snap, "--current", snap, "--exit-code", code, stdin_bytes=xml.encode()
+                )
+                self.assertEqual((exit_code, result["verdict"], result["reason"]), (2, "invalid", reason))
+
     def test_documented_example_and_cli_options(self) -> None:
         doc = (ROOT / "docs" / "junit-evidence.md").read_text(encoding="utf-8")
         match = re.search(r"```xml\n(.*?)\n```", doc, re.DOTALL)
@@ -122,7 +260,7 @@ class JUnitEvidenceTests(unittest.TestCase):
             snap_path.write_text(json.dumps(SNAP_A), encoding="utf-8")
 
             code_cov, res_cov = _run_cli(
-                "--junit", str(xml_path), "--recorded", str(snap_path), "--current", str(snap_path)
+                "--junit", str(xml_path), "--recorded", str(snap_path), "--current", str(snap_path), "--exit-code", "0"
             )
             self.assertEqual((code_cov, res_cov["reason"]), (2, "coverage_gap"))
 
@@ -133,6 +271,8 @@ class JUnitEvidenceTests(unittest.TestCase):
                 str(snap_path),
                 "--current",
                 str(snap_path),
+                "--exit-code",
+                "0",
                 "--requested-ids-file",
                 str(ids_path),
             )

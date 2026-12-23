@@ -33,15 +33,18 @@ checkout see the [offline observation format](https://github.com/dmae97/adaptorc
 If a reviewed checkout of [AdaptOrch Skills](https://github.com/dmae97/adaptorch-skills)
 is available, run the read-only local advisor to inspect diff size, test-file touches,
 CI/sensitive paths, credential patterns, module blast radius, and optional `--evidence`
-freshness against `HEAD` without uploading source code or calling any API:
+freshness against `HEAD` and your files, without uploading source code or calling any API:
 
 ```sh
 python /path/to/adaptorch-skills/tools/pr_guard.py --repo . --base origin/main
 ```
 
-By default, file paths are omitted from output so summaries remain safe to share. Pass
-`--include-paths` only for private local review, or `--working-tree` for uncommitted
-changes. See the [local PR guard guide](https://github.com/dmae97/adaptorch-skills/blob/main/docs/pr-guard.md).
+The helper reads the final difference, not each commit, so a key that a later commit removed
+is not reported. By default the output has no file paths, but it holds the `--base` name and
+the commit ID. Pass `--include-paths` only for private local review. Add `--working-tree` to
+compare the base with the tracked files on disk instead of `HEAD`. It then looks for keys in
+the staged versions and the last commit too. See the
+[local PR guard guide](https://github.com/dmae97/adaptorch-skills/blob/main/docs/pr-guard.md).
 This check inspects structure only and never proves correctness or authorizes a merge.
 
 ## Optional automation
@@ -64,7 +67,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: dmae97/adaptorch-action@11f5ae8ae3962dde8600a6873de356a87121c97c
+      - uses: dmae97/adaptorch-action@74d92a1ab8cb4f466d90fd3cc34af28b61306c90
         with:
           comment-on-pr: 'false'
 ```

@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-MAX_BYTES = 65536
+MAX_BYTES = 4 * 1024 * 1024  # room for the observation that junit_evidence.py builds from its largest report
 MAX_COUNT = 1_000_000
 MAX_IDS = 1000
 REQUIRED: frozenset[str] = frozenset({"recorded", "current", "runner", "exit_code", "counts"})
@@ -53,8 +53,8 @@ def require_snapshot(snapshot: Any) -> dict[str, str]:
     return validated
 
 
-def case_ids(values: Any) -> set[str]:
-    if not isinstance(values, list) or len(values) > MAX_IDS:
+def case_ids(values: Any, limit: int) -> set[str]:
+    if not isinstance(values, list) or len(values) > limit:
         raise Invalid("invalid_ids")
     if any(not isinstance(value, str) or not _CASE_ID_RE.fullmatch(value) for value in values):
         raise Invalid("invalid_ids")
@@ -88,8 +88,8 @@ def classify(data: Any) -> dict[str, Any]:
     scoped = "requested_ids" in data
     missing = 0
     if scoped:
-        requested = case_ids(data["requested_ids"])
-        passed = case_ids(data["passed_ids"])
+        requested = case_ids(data["requested_ids"], MAX_IDS)
+        passed = case_ids(data["passed_ids"], MAX_COUNT)
         if not requested or counts is None or len(passed) != counts["passed"]:
             raise Invalid("invalid_scope")
         missing = len(requested - passed)

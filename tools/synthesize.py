@@ -361,9 +361,15 @@ def synthesize(data: Any) -> dict[str, Any]:
         sup_union: set[str] = set()
         con_union: set[str] = set()
         for cid in ordered:
-            sup_union.update(claim_support_primary[cid])
-            con_union.update(claim_conflict_primary[cid])
+            # A source that takes both sides on one claim decides nothing about it.
+            sup_union.update(claim_support_primary[cid] - claim_conflict_primary[cid])
+            con_union.update(claim_conflict_primary[cid] - claim_support_primary[cid])
         discriminating = sorted(sup_union & con_union)
+        disputed = any(
+            claim_support_primary[cid].intersection(discriminating)
+            and claim_conflict_primary[cid].intersection(discriminating)
+            for cid in ordered
+        )
         grounded = [
             cid
             for cid in ordered
@@ -374,7 +380,7 @@ def synthesize(data: Any) -> dict[str, Any]:
             for cid in ordered
             if cid != grounded[0]
         )
-        needs_experiment = not discriminating and not others_ruled_out
+        needs_experiment = (not discriminating or disputed) and not others_ruled_out
         if needs_experiment:
             undecided_groups += 1
         unresolved = (
@@ -454,7 +460,7 @@ def main(args: list[str] | None = None) -> int:
         result = {"error": "unreadable_input"}
     except (ValueError, RecursionError):
         result = {"error": "invalid_json"}
-    print(json.dumps(result, sort_keys=True, ensure_ascii=False))
+    print(json.dumps(result, sort_keys=True))
     return 2 if "error" in result else 0
 
 

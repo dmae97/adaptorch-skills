@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -47,6 +48,23 @@ class SynthesizeTests(unittest.TestCase):
             result["claim_boundary"],
             {"is_truth_proof": False, "release_authorized": False, "agreement_is_proof": False},
         )
+
+    def test_other_languages_print_in_a_windows_code_page(self) -> None:
+        doc = (ROOT / "docs" / "synthesize.md").read_text(encoding="utf-8")
+        match = re.search(r"```json\n(.*?)\n```", doc, re.DOTALL)
+        assert match is not None
+        data = match.group(1).replace("line 42", "42\ud589")
+        env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
+        proc = subprocess.run(
+            [sys.executable, "-B", str(SCRIPT), "--input", "-"],
+            input=data.encode("utf-8"),
+            env={**env, "PYTHONIOENCODING": "cp1252"},
+            capture_output=True,
+            timeout=15,
+            check=False,
+        )
+        self.assertEqual((proc.returncode, proc.stderr), (0, b""))
+        self.assertIn("42\ud589", json.dumps(json.loads(proc.stdout), ensure_ascii=False))
 
     def test_verdict_categories_and_discriminating_source(self) -> None:
         data = {
@@ -116,6 +134,26 @@ class SynthesizeTests(unittest.TestCase):
         self.assertFalse(group["needs_deciding_experiment"])
         self.assertEqual(group["discriminating_primary_sources"], ["test1"])
         self.assertEqual(group["uniquely_grounded_claim"], "corrob")
+
+    def test_primary_sources_that_contradict_each_other_decide_nothing(self) -> None:
+        def group(**evidence: list[tuple[str, str]]) -> dict[str, object]:
+            result = synthesize({
+                "decision": "Find the cause",
+                "sources": [{"id": "log1", "kind": "primary_log"}, {"id": "log2", "kind": "primary_log"}],
+                "claims": [
+                    {"id": name, "summary": name, "evidence": [{"source": s, "stance": v} for s, v in pairs]}
+                    for name, pairs in evidence.items()
+                ],
+                "competing_groups": [["db", "net"]],
+            })
+            return result["competing_groups"][0]
+
+        opposed = group(db=[("log1", "supports"), ("log2", "conflicts")], net=[("log1", "conflicts"), ("log2", "supports")])
+        self.assertEqual((opposed["needs_deciding_experiment"], opposed["unresolved_claims"]), (True, ["db", "net"]))
+        both_sides = group(db=[("log1", "supports"), ("log1", "conflicts")], net=[])
+        self.assertEqual((both_sides["needs_deciding_experiment"], both_sides["discriminating_primary_sources"]), (True, []))
+        agreed = group(db=[("log1", "supports"), ("log2", "supports")], net=[("log1", "conflicts")])
+        self.assertEqual((agreed["needs_deciding_experiment"], agreed["uniquely_grounded_claim"]), (False, "db"))
 
     def test_provenance_cycle_and_invalid_inputs(self) -> None:
         cycle_doc = {

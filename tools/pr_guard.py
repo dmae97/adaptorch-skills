@@ -43,14 +43,20 @@ _GIT_SAFE_CONFIG: tuple[str, ...] = (
     "core.fsmonitor=false",
     "-c",
     "core.untrackedCache=false",
+    "-c",
+    "diff.autoRefreshIndex=true",  # or a file that was only touched counts as edited
     "--no-pager",
 )
+_DIFF_FLAGS: tuple[str, ...] = ("--no-ext-diff", "--submodule=short")
+# With a fixed limit, or a low diff.renameLimit turns a moved file into new lines.
+_FIND_RENAMES: tuple[str, ...] = ("--find-renames", "-l1000")
 
 _GIT_REF_RE = re.compile(r"^[A-Za-z0-9_./~^][A-Za-z0-9_./~^-]{0,127}\Z")
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 _TEST_PATH_RE = re.compile(
     r"(?:^|/)(?:tests?|__tests__|specs?)/|"
     r"(?:^|/)test_[^/]+$|"
+    r"(?-i:(?:^|/)(?:tests\.py|tests?\.[cm]?[jt]sx?)$)|"  # tests.py of a Django app, test.js next to index.js
     r"(?:_test|\.(?:test|spec))\.[A-Za-z0-9]+$",
     re.IGNORECASE,
 )
@@ -110,14 +116,9 @@ _LOCKFILES: frozenset[str] = frozenset({
     "Gemfile.lock",
     "go.sum",
 })
-_SAFE_ENV_TEMPLATES: frozenset[str] = frozenset({
-    ".env.example",
-    ".env.sample",
-    ".env.template",
-    ".env.dist",
-    ".env.schema",
-    ".env.defaults",
-})
+_SAFE_ENV_TEMPLATE_RE = re.compile(  # .env.example, and .env.local.example as Next.js projects name it
+    r"\.env(?:\.[a-z0-9_-]+)*\.(?:example|sample|template|dist|schema|defaults)"
+)
 _SECRET_FILE_GLOBS: tuple[str, ...] = (
     ".env",
     ".env.*",
@@ -149,23 +150,45 @@ _SECRET_FILE_GLOBS: tuple[str, ...] = (
 )
 
 _PEM_BEGIN_RE = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE " + r"KEY-----")
+# A database password that is only a variable or a placeholder. A default, as in ${PW:-secret}, can be a real one,
+# and people leave the brackets of a template around a real one: a digit inside <...> or [...] counts as real.
+_NO_PASSWORD = (
+    r"(?:\$\{(?:(?:[\w.$()\['\"\]!]|\?(?=\.)){1,200}|(?:env|ssm|self|opt|param):[\w./][\w./-]{0,200})\}|"
+    r"\$?\{\{[^{}@\s,|]{1,200}\}\}|#?\{[^{}:@\s,|]{1,200}\}|\$\([^()@\s]{1,200}\)|"
+    r"\$(?:[A-Za-z_]{1,200}|[A-Z_][A-Z0-9_]{1,200}|env:\w{1,200})|%\(\w{1,200}\)s|%[A-Z_][A-Z0-9_]{0,200}%|"
+    r"<[^<>@\s0-9]{1,200}>|\[[^\[\]@\s0-9]{1,200}\]|"
+    r"[A-Z_-]{0,40}PASSWORD[A-Z_-]{0,40}|\*{8,200})"
+)
+# re.ASCII, because Korean, Chinese and Japanese write the next word right after a token. (?a:...) does it for the
+# border alone.
 _CREDENTIAL_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("private-key-header", _PEM_BEGIN_RE),
-    ("api-key-sk", re.compile(r"\bsk-(?:proj-|ant-|live-)?[A-Za-z0-9_-]{20,}\b")),
-    ("github-token", re.compile(r"\b(?:ghp|gho|ghs|ghu|ghr|github_pat)_[A-Za-z0-9_]{20,}\b")),
-    ("adaptorch-token", re.compile(r"\bado_(?:live|prod)_[A-Za-z0-9_-]{12,}\b")),
-    ("aws-access-key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
-    ("google-api-key", re.compile(r"\bAIza[0-9A-Za-z_-]{35,}\b")),
-    ("slack-token", re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{16,}\b")),
-    ("stripe-key", re.compile(r"\b(?:sk|rk)_live_[0-9A-Za-z]{20,}\b")),
-    ("groq-api-key", re.compile(r"\bgsk_[0-9A-Za-z]{24,}\b")),
-    ("hf-token", re.compile(r"\bhf_[0-9A-Za-z]{24,}\b")),
-    ("npm-token", re.compile(r"\bnpm_[0-9A-Za-z]{24,}\b")),
-    ("pypi-token", re.compile(r"\bpypi-[0-9A-Za-z_-]{24,}\b")),
-    ("gitlab-token", re.compile(r"\bglpat-[0-9A-Za-z_-]{20,}\b")),
+    # Without a known prefix there must be a digit or a capital letter. The long class names of scikit-learn, such as
+    # sk-toggleable__label, have none. The range at the start holds letters with accents: a Polish or Swedish word can
+    # end in "sk" after one.
+    (
+        "api-key-sk",
+        re.compile(
+            r"(?<![\w\u00c0-\u036f])sk-(?:proj-|ant-|live-|(?=[a-z_-]{0,60}[A-Z0-9]))[A-Za-z0-9_-]{20,}\b", re.ASCII
+        ),
+    ),
+    ("github-token", re.compile(r"\b(?:ghp|gho|ghs|ghu|ghr|github_pat)_[A-Za-z0-9_]{20,}\b", re.ASCII)),
+    ("adaptorch-token", re.compile(r"\bado_(?:live|prod)_[A-Za-z0-9_-]{12,}\b", re.ASCII)),
+    ("aws-access-key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", re.ASCII)),
+    ("google-api-key", re.compile(r"\bAIza[0-9A-Za-z_-]{35,}\b", re.ASCII)),
+    ("slack-token", re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{16,}\b", re.ASCII)),
+    ("stripe-key", re.compile(r"\b(?:sk|rk)_live_[0-9A-Za-z]{20,}\b", re.ASCII)),
+    ("groq-api-key", re.compile(r"\bgsk_[0-9A-Za-z]{24,}\b", re.ASCII)),
+    ("hf-token", re.compile(r"\bhf_[0-9A-Za-z]{24,}\b", re.ASCII)),
+    ("npm-token", re.compile(r"\bnpm_[0-9A-Za-z]{24,}\b", re.ASCII)),
+    ("pypi-token", re.compile(r"\bpypi-(?=[a-z_-]{0,60}[A-Z0-9])[0-9A-Za-z_-]{24,}\b", re.ASCII)),
+    ("gitlab-token", re.compile(r"\bglpat-[0-9A-Za-z_-]{20,}\b", re.ASCII)),
     (
         "db-uri-password",
-        re.compile(r"\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis)://[^:\s/]+:[^@\s]{8,2048}@"),
+        re.compile(
+            r"(?a:\b)(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis)://[^:\s/]+:"
+            rf"(?!{_NO_PASSWORD}@)[^@\s]{{8,2048}}@"
+        ),
     ),
 )
 
@@ -195,6 +218,7 @@ class SecretFinding:
     rule: str
     file: str
     line: int
+    version: str = ""  # "staged" or "committed", if the file on disk does not hold it
 
 
 def _load_evidence() -> Any:
@@ -265,8 +289,8 @@ def _run_git(workspace: Path, args: list[str]) -> subprocess.CompletedProcess[by
 
 
 def _read_bounded_git_diff(workspace: Path, range_args: list[str]) -> tuple[bytes, bool]:
-    flags = ["--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"]
-    cmd = ["git", *_GIT_SAFE_CONFIG, "diff", *flags, *range_args]
+    flags = [*_FIND_RENAMES, "--no-color", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"]
+    cmd = ["git", *_GIT_SAFE_CONFIG, "diff", *_DIFF_FLAGS, *flags, *range_args, "--"]
     try:
         proc = subprocess.Popen(
             cmd,
@@ -309,8 +333,10 @@ def _read_bounded_git_diff(workspace: Path, range_args: list[str]) -> tuple[byte
 
 
 def _is_secret_filename(rel_path: str) -> bool:
-    name = Path(rel_path).name.lower()
-    if name in _SAFE_ENV_TEMPLATES:
+    # Some names only look different, such as ".env\r" from a script with Windows line ends.
+    name = Path(rel_path).name.strip().strip("\"'").strip().lower()
+    # A workflow such as secrets-scan.yml holds no secrets. The rules for keys still read its added lines.
+    if _SAFE_ENV_TEMPLATE_RE.fullmatch(name) or _CI_PATH_RE.search(rel_path):
         return False
     return any(fnmatch.fnmatch(name, pattern.lower()) for pattern in _SECRET_FILE_GLOBS)
 
@@ -354,8 +380,9 @@ def _size_label(total_lines: int) -> str:
     return "XL"
 
 
-def _parse_numstat_z(data: bytes) -> list[tuple[str, int, int, bool]]:
-    entries: list[tuple[str, int, int, bool]] = []
+def _parse_numstat_z(data: bytes) -> list[tuple[str, str, int, int, bool]]:
+    """Return for each file its name, its name before a rename, added and removed lines, and whether it is binary."""
+    entries: list[tuple[str, str, int, int, bool]] = []
     tokens = data.split(b"\0")
     idx = 0
     while idx < len(tokens):
@@ -371,15 +398,36 @@ def _parse_numstat_z(data: bytes) -> list[tuple[str, int, int, bool]]:
         if path_raw == b"" and idx + 2 < len(tokens):
             # Rename/copy format: add\tdel\t\0old\0new\0
             rel_path = tokens[idx + 2].decode("utf-8", errors="replace")
+            old_path = tokens[idx + 1].decode("utf-8", errors="replace")
             idx += 3
         else:
-            rel_path = path_raw.decode("utf-8", errors="replace")
+            rel_path = old_path = path_raw.decode("utf-8", errors="replace")
             idx += 1
         if add_raw == b"-" or del_raw == b"-":
-            entries.append((rel_path, 0, 0, True))
+            entries.append((rel_path, old_path, 0, 0, True))
         else:
-            entries.append((rel_path, int(add_raw), int(del_raw), False))
+            entries.append((rel_path, old_path, int(add_raw), int(del_raw), False))
     return entries
+
+
+def _changed_files(root: Path, range_args: list[str]) -> list[tuple[str, int, int, bool]]:
+    """Return for each file its name, added and removed lines, and whether it is binary.
+
+    A moved file comes under both names: the old one with all its lines removed, the new one with the lines that
+    differ. So a test file does not pass unnoticed under a name that no test runner collects.
+    """
+
+    def numstat(*renames: str) -> list[tuple[str, str, int, int, bool]]:
+        proc = _run_git(root, ["diff", *_DIFF_FLAGS, *renames, "--numstat", "-z", *range_args, "--"])
+        if proc.returncode not in (0, 1):
+            raise GuardError("git_diff_failed")
+        return _parse_numstat_z(proc.stdout)
+
+    moved = {path: adds for path, old_path, adds, _, _ in numstat(*_FIND_RENAMES) if path != old_path}
+    return [
+        (path, moved.get(path, adds), 0 if path in moved else dels, is_binary)
+        for path, _, adds, dels, is_binary in numstat("--no-renames")
+    ]
 
 
 def _parse_submodules_raw_z(data: bytes) -> set[str]:
@@ -426,8 +474,10 @@ def _unquote_git_path(text: str) -> str:
 def _inspect_added_lines(
     raw_diff: bytes,
     secret_files: set[str],
-) -> list[SecretFinding]:
-    findings: list[SecretFinding] = []
+    version: str,
+) -> list[tuple[SecretFinding, str]]:
+    """Return each finding with its line of text. The text never leaves this process."""
+    findings: list[tuple[SecretFinding, str]] = []
     text = raw_diff.decode("utf-8", errors="replace")
     current_file = ""
     line_no = 0
@@ -463,11 +513,31 @@ def _inspect_added_lines(
                 added_text = line[1:]
                 for rule_name, pattern in _CREDENTIAL_RULES:
                     if pattern.search(added_text):
-                        findings.append(SecretFinding(rule_name, current_file, line_no))
+                        finding = SecretFinding(rule_name, current_file, line_no, version)
+                        findings.append((finding, added_text))
             line_no += 1
         elif in_hunk and not line.startswith(("-", "\\")):  # a blank context line can lack its space
             line_no += 1
     return findings
+
+
+def _find_secrets(
+    root: Path,
+    versions: list[tuple[str, list[str]]],
+) -> tuple[list[SecretFinding], bool]:
+    """Scan each version of the files, and report what one version adds to those before it."""
+    findings: list[SecretFinding] = []
+    seen: set[tuple[str, str, str]] = set()
+    truncated = False
+    for version, range_args in versions:
+        secret_files = {path for path, *_ in _changed_files(root, range_args) if _is_secret_filename(path)}
+        raw_diff, cut = _read_bounded_git_diff(root, range_args)
+        truncated = truncated or cut
+        found = [(SecretFinding("sensitive-file", path, 0, version), "") for path in sorted(secret_files)]
+        found.extend(_inspect_added_lines(raw_diff, secret_files, version))
+        findings.extend(item for item, text in found if (item.rule, item.file, text) not in seen)
+        seen.update((item.rule, item.file, text) for item, text in found)
+    return findings, truncated
 
 
 def _resolve_diff_range(
@@ -479,9 +549,7 @@ def _resolve_diff_range(
     shallow_proc = _run_git(workspace, ["rev-parse", "--is-shallow-repository"])
     shallow = shallow_proc.returncode == 0 and shallow_proc.stdout.strip() == b"true"
 
-    if working_tree:
-        return "HEAD", ["HEAD"], shallow
-
+    # Git compares one commit with the working tree and a range with HEAD.
     if base_ref:
         validated = validate_git_ref(base_ref)
         verify = _run_git(workspace, ["rev-parse", "--verify", f"{validated}^{{commit}}"])
@@ -491,13 +559,22 @@ def _resolve_diff_range(
         if merge_base.returncode == 0:
             base_sha = merge_base.stdout.strip().decode("ascii", errors="ignore")
             if base_sha:
-                return validated, [f"{base_sha}..HEAD"], shallow
-        return validated, [f"{validated}..HEAD"], True
+                return validated, [base_sha if working_tree else f"{base_sha}..HEAD"], shallow
+        tip_sha = verify.stdout.strip().decode("ascii", errors="ignore")
+        return validated, [tip_sha if working_tree else f"{tip_sha}..HEAD"], True
+
+    if working_tree:
+        return "HEAD", ["HEAD"], shallow
 
     prev = _run_git(workspace, ["rev-parse", "--verify", "HEAD~1"])
     if prev.returncode == 0:
         return "HEAD~1", ["HEAD~1..HEAD"], shallow
-    return "HEAD", ["HEAD"], shallow
+    if shallow:  # the earlier commit is missing here, so there is nothing to compare with
+        raise GuardError("shallow_clone")
+    empty = _run_git(workspace, ["hash-object", "-t", "tree", "--stdin"])  # standard input is empty
+    if empty.returncode != 0:
+        raise GuardError("git_diff_failed")
+    return "empty tree", [empty.stdout.strip().decode("ascii", errors="ignore"), "HEAD"], shallow
 
 
 def _extract_modules(files: list[FileEntry]) -> list[str]:
@@ -516,9 +593,36 @@ def _extract_modules(files: list[FileEntry]) -> list[str]:
     return sorted(modules)
 
 
+def _why_not_these_files(root: Path, recorded: str, working_tree: bool) -> str | None:
+    """Say why a recorded pass is not about the files under review."""
+    if not working_tree:
+        edits = _run_git(root, ["diff", "--quiet", "--no-ext-diff", "HEAD", "--"])
+        if edits.returncode != 0:
+            return "uncommitted"
+    script = Path(__file__).resolve().with_name("check_run.py")
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-I", "-B", str(script), "--snapshot-only"],
+            cwd=root,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=60,
+            check=False,
+        )
+        present = json.loads(proc.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return "snapshot_unavailable"
+    if proc.returncode != 0:
+        return str(present["reason"])
+    return None if present["diff_sha256"] == recorded else "stale"
+
+
 def _evaluate_execution_evidence(
     evidence_path: str | None,
     head_sha: str,
+    root: Path,
+    working_tree: bool,
 ) -> tuple[dict[str, Any], bool]:
     if evidence_path is None:
         return (
@@ -567,6 +671,18 @@ def _evaluate_execution_evidence(
         )
     verdict = str(result["verdict"])
     if verdict == "pass":
+        mismatch = _why_not_these_files(root, parsed["recorded"]["diff_sha256"], working_tree)
+        if mismatch:
+            return (
+                {
+                    "status": "WARN",
+                    "verdict": "inconclusive",
+                    "reason": mismatch,
+                    "scope": result["scope"],
+                    "revision_match": True,
+                },
+                False,
+            )
         status = "PASS"
     elif verdict == "fail":
         status = "FAIL"
@@ -650,7 +766,7 @@ def analyze_repo(
     include_paths: bool = False,
 ) -> tuple[dict[str, Any], int]:
     """Inspect git diff structurally and return a Zero-Source review payload plus exit code."""
-    normalized_cap = (max_pr_size or "off").strip()
+    normalized_cap = max_pr_size.strip()
     normalized_cap = "off" if normalized_cap.lower() == "off" else normalized_cap.upper()
     if normalized_cap not in ALLOWED_MAX_PR_SIZES:
         raise GuardError("invalid_max_pr_size")
@@ -670,10 +786,10 @@ def analyze_repo(
     resolved_base, range_args, shallow_clone = _resolve_diff_range(
         root, base_ref=base_ref, working_tree=working_tree
     )
-    numstat_proc = _run_git(root, ["diff", "--numstat", "-z", *range_args])
-    if numstat_proc.returncode not in (0, 1):
-        raise GuardError("git_diff_failed")
-    raw_proc = _run_git(root, ["diff", "--raw", "--no-abbrev", "-z", *range_args])
+    changed = _changed_files(root, range_args)
+    raw_proc = _run_git(
+        root, ["diff", *_DIFF_FLAGS, "--no-renames", "--raw", "--no-abbrev", "-z", *range_args, "--"]
+    )
     submodules = _parse_submodules_raw_z(raw_proc.stdout) if raw_proc.returncode in (0, 1) else set()
     untracked_count = 0
     if working_tree or resolved_base == "HEAD":
@@ -681,17 +797,14 @@ def analyze_repo(
         if untracked_proc.returncode == 0 and untracked_proc.stdout:
             untracked_count = sum(1 for item in untracked_proc.stdout.split(b"\0") if item)
 
-    raw_diff, raw_truncated = _read_bounded_git_diff(root, range_args)
+    raw_diff, _ = _read_bounded_git_diff(root, range_args)
     diff_sha256 = hashlib.sha256(raw_diff).hexdigest()
 
     files: list[FileEntry] = []
-    secret_files: set[str] = set()
-    for rel_path, adds, dels, is_binary in _parse_numstat_z(numstat_proc.stdout):
+    for rel_path, adds, dels, is_binary in changed:
         is_submodule = rel_path in submodules
         role = _classify_file(rel_path, is_binary, is_submodule)
         is_secret = _is_secret_filename(rel_path)
-        if is_secret:
-            secret_files.add(rel_path)
         is_review_sensitive = is_secret or role == "ci" or bool(
             _REVIEW_SENSITIVE_PATH_RE.search(rel_path)
         )
@@ -707,10 +820,13 @@ def analyze_repo(
             )
         )
 
-    findings: list[SecretFinding] = [
-        SecretFinding("sensitive-file", path, 0) for path in sorted(secret_files)
-    ]
-    findings.extend(_inspect_added_lines(raw_diff, secret_files))
+    versions = [("", range_args)]
+    if working_tree:  # the file on disk can be clean while the next commit or the last one holds a key
+        if base_ref:
+            versions.append(("committed", [f"{range_args[0]}..HEAD"]))
+        versions.append(("staged", ["--cached", *range_args]))
+    findings, raw_truncated = _find_secrets(root, versions)
+    not_on_disk = sum(1 for item in findings if item.version)
     secret_alert_counts = dict(sorted(Counter(item.rule for item in findings).items()))
     secret_count = len(findings)
 
@@ -735,8 +851,12 @@ def analyze_repo(
     zero_test_blocked = fail_on_zero_tests and zero_test_source_edit
     modules = _extract_modules(files)
     module_count = len(modules)
+    incomplete = shallow_clone or raw_truncated or untracked_count > 0
+    last_commit_only = resolved_base == "HEAD~1" and not base_ref
 
-    evidence_row, evidence_failed = _evaluate_execution_evidence(evidence_path, head_sha)
+    evidence_row, evidence_failed = _evaluate_execution_evidence(
+        evidence_path, head_sha, root, working_tree
+    )
 
     checks: list[dict[str, str]] = [
         {
@@ -746,6 +866,7 @@ def analyze_repo(
             ),
             "detail": (
                 f"{secret_count} potential secret or sensitive-file alert(s)"
+                + (f", {not_on_disk} only in the staged or committed version" if not_on_disk else "")
                 if secret_count > 0
                 else "0 credential patterns or sensitive files detected"
             ),
@@ -796,13 +917,19 @@ def analyze_repo(
         },
         {
             "name": "diff-integrity",
-            "status": (
-                "WARN" if (shallow_clone or raw_truncated or untracked_count > 0) else "PASS"
-            ),
+            "status": "WARN" if (incomplete or last_commit_only) else "PASS",
             "detail": (
                 "Incomplete diff visibility (shallow, truncated, or untracked files present)"
-                if (shallow_clone or raw_truncated or untracked_count > 0)
-                else "Full diff scanned"
+                if incomplete
+                else (
+                    "Only the last commit scanned, no --base given"
+                    if last_commit_only
+                    else (
+                        f"Text changes scanned, {binary_files} binary file(s) not read"
+                        if binary_files
+                        else "Full diff scanned"
+                    )
+                )
             ),
         },
         {
@@ -899,6 +1026,7 @@ def analyze_repo(
         body["sensitive_paths"] = [item.path for item in files if item.is_review_sensitive]
         body["secret_alerts"] = [
             {"rule": item.rule, "file": item.file, "line": item.line}
+            | ({"version": item.version} if item.version else {})
             for item in findings[:50]
         ]
 
@@ -909,11 +1037,15 @@ def analyze_repo(
 def _build_parser() -> _JsonArgParser:
     parser = _JsonArgParser(description=__doc__)
     parser.add_argument("--repo", default=".", help="Git checkout path")
-    parser.add_argument("--base", default="", help="Base Git ref for merge-base diff")
+    parser.add_argument(
+        "--base",
+        default=None,
+        help="Base Git ref for merge-base diff. Without it only the last commit is read",
+    )
     parser.add_argument(
         "--working-tree",
         action="store_true",
-        help="Compare HEAD against staged/unstaged working tree changes",
+        help="Include staged/unstaged changes: compare the working tree with HEAD, or with --base",
     )
     parser.add_argument(
         "--max-pr-size",
@@ -933,7 +1065,7 @@ def _build_parser() -> _JsonArgParser:
     parser.add_argument(
         "--evidence",
         default=None,
-        help="Optional tools/evidence.py observation JSON file to verify against HEAD",
+        help="Optional tools/evidence.py observation JSON file to compare with HEAD and your files",
     )
     parser.add_argument(
         "--include-paths",
@@ -949,7 +1081,7 @@ def main(args: list[str] | None = None) -> int:
         parsed = parser.parse_args(sys.argv[1:] if args is None else args)
         payload, code = analyze_repo(
             Path(parsed.repo),
-            base_ref=parsed.base,
+            base_ref="" if parsed.base is None else validate_git_ref(parsed.base),
             working_tree=bool(parsed.working_tree),
             max_pr_size=parsed.max_pr_size,
             fail_on_secrets=not bool(parsed.no_fail_on_secrets),

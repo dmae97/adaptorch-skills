@@ -18,7 +18,7 @@
 npx skills add dmae97/adaptorch-skills --skill adaptorch-verify
 ```
 
-에이전트를 고르라는 화면이 나오면 스킬을 쓸 에이전트를 고르세요. 명령 끝에 `-a codex`, `-a claude-code`, `-a cursor`(Grok Build) 중 하나를 붙여 미리 지정해도 됩니다.
+에이전트를 고르라는 화면이 나오면 스킬을 쓸 에이전트를 고르세요. 명령 끝에 `-a codex`, `-a claude-code`, `-a cursor`(Grok Build, 옛 Cursor) 중 하나를 붙여 미리 지정해도 됩니다. 터미널에서 쓰는 Grok Build의 목록에 스킬이 나오지 않으면 `-a grok -g`를 붙여 설치하세요. 그러면 홈 폴더의 `~/.agents/skills/`에 들어갑니다.
 
 설치 중에 보안 검사 결과도 나옵니다. 2026년 12월 22일에는 Snyk가 이 스킬을 Medium으로 표시했습니다. 스킬이 읽는 Git 변경 내용과 테스트 출력에 다른 사람이 쓴 글이 섞일 수 있기 때문입니다. 스킬은 그런 글을 지시가 아니라 자료로만 다루라고 에이전트에게 알리지만, 그래도 에이전트가 속을 수는 있습니다. 이 등급에서는 `Proceed with installation anyway?` 질문의 기본값이 No라서 그대로 Enter를 누르면 설치가 취소됩니다. [Snyk 결과](https://www.skills.sh/dmae97/adaptorch-skills/adaptorch-verify/security/snyk)를 읽어 보고 받아들일 수 있을 때만 Yes를 고르세요.
 
@@ -102,11 +102,13 @@ python -m examples.one_cent -v WithRates
 
 ## 다른 도구가 맞는 경우
 
-- **에이전트 없이 모든 PR을 자동으로 점검하고 싶다면** GitHub Action인 [AdaptOrch PR Guard](https://github.com/dmae97/adaptorch-action)를 쓰세요. 소스가 바뀌었는데 바뀐 테스트 파일이 없거나, 소스에 줄을 추가하거나 고치면서 테스트 코드가 줄어들면 경고합니다.
+- **에이전트 없이 모든 PR을 자동으로 점검하고 싶다면** 저희가 만든 GitHub Action [AdaptOrch PR Guard](https://github.com/dmae97/adaptorch-action)를 쓰세요. 소스가 바뀌었는데 바뀐 테스트 파일이 없거나, 소스에 줄을 추가하거나 고치면서 테스트 코드가 줄어들면 경고합니다.
 - **에이전트가 아무것도 실행하지 않고 성공했다고 말한다면** [superpowers](https://github.com/obra/superpowers)의 `verification-before-completion`을 쓰세요. 에이전트가 검사를 먼저 실행하게 합니다. adaptorch-verify는 그 검사가 실제로 무엇을 다뤘는지 살펴봅니다. 둘 다 써도 됩니다.
 - **새 테스트가 필요하다면** 다른 도구를 쓰세요. 여기 있는 스킬은 근거를 확인할 뿐 테스트를 작성하지는 않습니다.
 - **코드가 옳다는 증명이 필요하다면** 어떤 스킬로도 그런 증명은 얻을 수 없습니다. 검사 하나가 통과했다는 것은 그 검사가 다룬 경우 하나를 확인했다는 뜻일 뿐입니다.
 - **격리된 실행 환경이 필요하다면** 따로 마련해야 합니다. 테스트는 에이전트의 권한으로 실행됩니다.
+
+저희는 유료 요금제가 있는 호스팅 서비스 AdaptOrch도 운영합니다. 스킬을 쓰는 데는 필요하지 않습니다.
 
 ## 로컬 도구(선택 사항)
 
@@ -133,7 +135,7 @@ python tools/plan.py --input examples/tasks.json
 
 ## 무엇이 어디에서 실행되나요
 
-- **설치**하면 스킬마다 텍스트 파일 2개와 목록 파일 `skills-lock.json`이 프로젝트에 생깁니다. 기본값으로 설치하면 파일은 Codex와 Grok Build가 읽는 `.agents/skills/`에 들어가고, `.claude/skills/`에는 Claude Code용 링크가 생깁니다. `-a claude-code`를 붙이면 파일이 `.claude/skills/`에 들어갑니다. 훅, 워크플로, 원격 연결은 추가되지 않습니다.
+- **설치**하면 스킬마다 텍스트 파일 2개와 목록 파일 `skills-lock.json`이 프로젝트에 생깁니다. 기본값으로 설치하면 파일은 Codex와 Grok Build의 Agents Window가 읽는 `.agents/skills/`에 들어가고, `.claude/skills/`에는 Claude Code용 링크가 생깁니다. `-a claude-code`를 붙이면 파일이 `.claude/skills/`에 들어갑니다. `-g`를 붙이면 파일이 홈 폴더에 들어가서 모든 프로젝트에서 쓸 수 있고, 프로젝트에는 새 파일이 생기지 않습니다. 훅, 워크플로, 원격 연결은 추가되지 않습니다.
 - **설치 도구** `skills`는 Vercel이 만든 별도 도구입니다. `DISABLE_TELEMETRY=1`을 설정하지 않으면 익명 사용 정보를 보내고 skills.sh에서 보안 검사 결과를 받아 옵니다. 마지막에 자체 스킬 `find-skills`를 권할 수 있고, 마지막으로 고른 설정을 `~/.agents/.skill-lock.json`에 저장합니다.
 - **Claude Code 플러그인**으로 설치하면 이 저장소 전체가 Claude Code의 플러그인 폴더에 복사됩니다.
 - **제거**하려면 `npx skills remove adaptorch-verify`를 실행하세요. `-g`로 설치했다면 끝에 `-g`를 붙이세요. 플러그인이라면 `/plugin uninstall adaptorch-skills@adaptorch-skills`를 실행하세요.
