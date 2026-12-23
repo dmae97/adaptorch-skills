@@ -231,6 +231,70 @@ def _compute_closure_and_reduction(
     return bit, anc_mask, redundant_dependencies, reduced_children
 
 
+def _max_conflict_clique_lb(
+    tasks: dict[str, Task],
+    sorted_ids: list[str],
+) -> int:
+    n = len(sorted_ids)
+    if n <= 1:
+        return sum(tasks[name].duration for name in sorted_ids)
+    weights = [tasks[name].duration for name in sorted_ids]
+    adj = [0] * n
+    for i in range(n):
+        ti = tasks[sorted_ids[i]]
+        for j in range(i + 1, n):
+            if ti.conflicts(tasks[sorted_ids[j]]):
+                adj[i] |= 1 << j
+                adj[j] |= 1 << i
+
+    order_idx = sorted(range(n), key=lambda idx: (-weights[idx], sorted_ids[idx]))
+    best = max(weights)
+
+    # Seed with deterministic greedy cliques from every vertex.
+    for start in order_idx:
+        total = weights[start]
+        cands = adj[start]
+        for nxt in order_idx:
+            if cands & (1 << nxt):
+                total += weights[nxt]
+                cands &= adj[nxt]
+        best = max(best, total)
+
+    steps = 0
+    step_limit = 50_000
+
+    def _mask_weight(mask: int) -> int:
+        acc = 0
+        rem = mask
+        while rem:
+            lsb = rem & -rem
+            acc += weights[lsb.bit_length() - 1]
+            rem ^= lsb
+        return acc
+
+    def _search(cands: int, current_weight: int) -> None:
+        nonlocal best, steps
+        best = max(best, current_weight)
+        if not cands or steps >= step_limit:
+            return
+        upper = current_weight + _mask_weight(cands)
+        if upper <= best:
+            return
+        rem = cands
+        while rem and steps < step_limit:
+            steps += 1
+            if current_weight + _mask_weight(rem) <= best:
+                return
+            pick = rem & -rem
+            idx = pick.bit_length() - 1
+            rem ^= pick
+            _search(rem & adj[idx], current_weight + weights[idx])
+
+    initial_mask = (1 << n) - 1
+    _search(initial_mask, 0)
+    return best
+
+
 def _compute_conflict_bounds(
     tasks: dict[str, Task],
     sorted_ids: list[str],
@@ -268,6 +332,8 @@ def _compute_conflict_bounds(
                 }
             )
 
+    clique_lb = _max_conflict_clique_lb(tasks, sorted_ids)
+    max_conflict_lb = max(max_conflict_lb, clique_lb)
     contested.sort(key=lambda item: (-int(item["min_duration"]), str(item["path"])))
     return max_conflict_lb, contested[:MAX_CONTESTED_PATHS]
 
@@ -329,6 +395,38 @@ def _schedule_timeline(
     timeline.sort(key=lambda entry: (int(entry["start"]), int(entry["worker"]), str(entry["task"])))
     makespan = max(int(entry["end"]) for entry in timeline)
     return timeline, makespan
+
+
+def _wave_timeline(
+    tasks: dict[str, Task],
+    waves: list[list[str]],
+) -> tuple[list[dict[str, int | str]], int]:
+    timeline: list[dict[str, int | str]] = []
+    now = 0
+    for wave in waves:
+        for slot, name in enumerate(wave, start=1):
+            timeline.append(
+                {
+                    "task": name,
+                    "worker": slot,
+                    "start": now,
+                    "end": now + tasks[name].duration,
+                }
+            )
+        now += max(tasks[name].duration for name in wave)
+    timeline.sort(key=lambda entry: (int(entry["start"]), int(entry["worker"]), str(entry["task"])))
+    return timeline, now
+
+
+def _timeline_sort_key(
+    candidate: tuple[int, int, list[dict[str, int | str]]],
+) -> tuple[int, int, tuple[tuple[int, int, str, int], ...]]:
+    makespan, is_barrier_fallback, entries = candidate
+    sig = tuple(
+        (int(e["start"]), int(e["worker"]), str(e["task"]), int(e["end"]))
+        for e in entries
+    )
+    return (makespan, is_barrier_fallback, sig)
 
 
 def plan(data: Any) -> dict[str, Any]:
@@ -406,7 +504,19 @@ def plan(data: Any) -> dict[str, Any]:
     timeline_priority = sorted(
         sorted_ids, key=lambda key: (-rank[key], -conflict_degree[key], key)
     )
-    timeline, timeline_makespan = _schedule_timeline(tasks, workers, timeline_priority)
+    wave_order = [name for wave in waves for name in wave]
+    candidates: list[tuple[int, int, list[dict[str, int | str]]]] = []
+    seen_orders: set[tuple[str, ...]] = set()
+    for order_cand in (timeline_priority, priority, wave_order):
+        key_order = tuple(order_cand)
+        if key_order in seen_orders:
+            continue
+        seen_orders.add(key_order)
+        cand_tl, cand_ms = _schedule_timeline(tasks, workers, order_cand)
+        candidates.append((cand_ms, 0, cand_tl))
+    wave_tl, wave_ms = _wave_timeline(tasks, waves)
+    candidates.append((wave_ms, 1, wave_tl))
+    timeline_makespan, _, timeline = min(candidates, key=_timeline_sort_key)
 
     total_work = sum(task.duration for task in tasks.values())
     work_lb = (total_work + workers - 1) // workers

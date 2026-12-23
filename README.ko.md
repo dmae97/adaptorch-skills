@@ -87,7 +87,45 @@ python tools/plan.py --input examples/tasks.json
 
 - 설치 도구는 스킬을 내려받아. 자동 실행 훅, GitHub 워크플로, 원격 MCP 연결은 별도로 설정해야 해. 설치 도구와 에이전트의 네트워크 정책은 각각 적용돼.
 - 에이전트는 사용자가 허용한 권한으로 프로젝트 명령을 실행해. 테스트가 파일이나 네트워크에 접근할 수 있으니 신뢰하는 코드만 실행해. 요약문만으로 독립 검증 여부를 입증할 수는 없어.
-- [GitHub Action](https://github.com/dmae97/adaptorch-action) 예제는 읽기 전용이야. [AdaptOrch](https://adaptorch.com) 원격 비교를 사용하려면 전송 대상과 자료, 비용 한도를 먼저 승인해야 해.
+- [GitHub Action](https://github.com/dmae97/adaptorch-action) (v1.2.1)과 [AdaptOrch MCP](https://github.com/dmae97/Adaptorch-MCP)는 선택 연동이야. [AdaptOrch](https://adaptorch.com) 원격 비교를 사용하려면 전송 대상과 자료, 비용 한도를 먼저 승인해야 해.
+
+## AI 코딩 에이전트용 안내 (Claude Code, Codex, Cursor, Copilot, OpenCode)
+
+```sh
+npx skills add dmae97/adaptorch-skills
+```
+
+| 요청 의도 | 스킬 | 오프라인 CLI | 종료 코드 |
+| --- | --- | --- | --- |
+| 시작할 워크플로 선택 | [using-adaptorch](skills/using-adaptorch/SKILL.md) | — | — |
+| 수정 검증·건너뜀·오래된 실행 탐지 | [adaptorch-verify](skills/adaptorch-verify/SKILL.md) | `python tools/check_run.py ...` / `tools/junit_evidence.py` | `0` 통과, `1` 실패, `2` 보류/무효 |
+| 병합 전 로컬 PR diff 점검 | [adaptorch-pr-guard](skills/adaptorch-pr-guard/SKILL.md) | `python tools/pr_guard.py --repo . --base origin/main` | `0` 정상, `1` 차단, `2` 오류 |
+| 공유 파일 충돌 없는 병렬 계획 | [adaptorch-dag-plan](skills/adaptorch-dag-plan/SKILL.md) | `python tools/plan.py --input tasks.json` | `0` 계획, `2` 순환/무효 |
+| 경쟁 가설·근거 출처 대조 | [adaptorch-synthesize](skills/adaptorch-synthesize/SKILL.md) | `python tools/synthesize.py --input claims.json` | `0` 보고서, `2` 순환/무효 |
+
+기계 판독 색인: [catalog.json](catalog.json) · [llms.txt](llms.txt) · [adaptorch.com/llms.txt](https://adaptorch.com/llms.txt).
+
+## 비교: AdaptOrch Skills vs 일반 프롬프트 · 호스팅 PR 봇
+
+| 항목 | AdaptOrch Skills | 일반 프롬프트 | 호스팅 LLM PR 봇 |
+| --- | --- | --- | --- |
+| API 키·계정 필요 여부 | 불필요 (오프라인) | 호스트 의존 | 대개 필요 |
+| 런타임 의존성 | Python 3.10+ stdlib만 | 없음 | 외부 SaaS/토큰 |
+| 건너뛴·빈·오래된 테스트 차단 | 예 (`check_run.py`, `junit_evidence.py`) | 아니오 | 아니오 |
+| 충돌 클리크 DAG 스케줄링 | 예 (`plan.py`, `barrier_overhead >= 0`) | 아니오 | 아니오 |
+| 모델 에코체임버 출처 중복 제거 | 예 (`synthesize.py`) | 아니오 | 아니오 |
+| Zero-Source diff 요약·19종 시크릿 규칙 | 예 (`pr_guard.py`) | 아니오 | 코드 외부 전송 |
+
+## 자주 묻는 질문
+
+**건너뛴 테스트를 통과했다고 보고하는 문제를 어떻게 막나?**
+[adaptorch-verify](skills/adaptorch-verify/SKILL.md)와 `tools/check_run.py`(unittest) 또는 `tools/junit_evidence.py`(pytest·vitest·jest·Go·Cargo JUnit XML)를 함께 써. 건너뛴 항목이나 스냅샷 불일치가 있으면 종료 코드 `2`를 반환해.
+
+**코드를 외부로 보내거나 API 키가 필요한가?**
+아니오. 5개 Markdown 스킬과 6개 Python stdlib 도구는 모두 로컬에서 오프라인으로 동작해.
+
+**AdaptOrch PR Guard GitHub Action과는 어떻게 연계하나?**
+로컬 에이전트에서는 `adaptorch-skills`로 계획·검증·출처 대조를 수행하고, CI에서는 [dmae97/adaptorch-action](https://github.com/dmae97/adaptorch-action)으로 PR 크기·모듈 의존성 웨이브·CI 워크플로 위험·SARIF 2.1.0을 자동 점검해.
 
 비슷한 사례가 있다면 [재현 방법](CONTRIBUTING.md)을 남겨 줘. 고객 코드와 로그 원문은 올리지 말아 줘.
 

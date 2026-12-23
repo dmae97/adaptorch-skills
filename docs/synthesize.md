@@ -56,7 +56,9 @@ In this example:
   `doc`, `model_output`), optional `origin`, optional acyclic `derived_from` list.
   Cycles return `{"error": "provenance_cycle", "cycle": [...]}`.
 - `claims` (1–128): unique `id`, `summary`, `evidence` list referencing declared sources
-  with `stance` (`supports`, `conflicts`, `inconclusive`) and optional `location`.
+  with `stance` (`supports`, `conflicts`, `inconclusive`) and optional `location`. A
+  single source may not declare conflicting stances on the same claim
+  (`conflicting_source_stance`).
 - `competing_groups` (optional, up to 64): lists of 2+ distinct claim IDs representing
   mutually exclusive hypotheses.
 
@@ -68,8 +70,8 @@ Claim verdicts:
 | `refuted_by_primary` | Zero support and at least one primary conflict |
 | `unsupported` | Zero supporting evidence and no primary refutation |
 | `model_only_unverified` | Support exists, all from `model_output` sources |
-| `corroborated` | Zero conflict, 2+ independent provenance roots, and 1+ primary support |
-| `single_source_supported` | Zero conflict, 1+ primary support, fewer than 2 independent roots |
+| `corroborated` | Zero conflict, 2+ independent non-model provenance roots, and 1+ primary support |
+| `single_source_supported` | Zero conflict, 1+ primary support, fewer than 2 independent non-model roots |
 | `secondary_only` | Zero conflict, non-model secondary (`doc`) support only |
 
 Outputs always carry `claim_boundary` with `is_truth_proof: false`,

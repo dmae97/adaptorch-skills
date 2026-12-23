@@ -7,9 +7,12 @@ import fnmatch
 import hashlib
 import importlib.util
 import json
+import os
 import re
+import signal
 import subprocess
 import sys
+import threading
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -158,11 +161,16 @@ _CREDENTIAL_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("google-api-key", re.compile(r"\bAIza[0-9A-Za-z_-]{35,}\b")),
     ("slack-token", re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{16,}\b")),
     ("stripe-key", re.compile(r"\b(?:sk|rk)_live_[0-9A-Za-z]{20,}\b")),
+    ("stripe-webhook-secret", re.compile(r"\bwhsec_[0-9A-Za-z]{24,}\b")),
     ("groq-api-key", re.compile(r"\bgsk_[0-9A-Za-z]{24,}\b")),
     ("hf-token", re.compile(r"\bhf_[0-9A-Za-z]{24,}\b")),
     ("npm-token", re.compile(r"\bnpm_[0-9A-Za-z]{24,}\b")),
     ("pypi-token", re.compile(r"\bpypi-[0-9A-Za-z_-]{24,}\b")),
     ("gitlab-token", re.compile(r"\bglpat-[0-9A-Za-z_-]{20,}\b")),
+    ("supabase-token", re.compile(r"\bsbp_[0-9a-f]{40}\b")),
+    ("digitalocean-token", re.compile(r"\bdop_v1_[0-9a-f]{64}\b")),
+    ("xai-api-key", re.compile(r"\bxai-[A-Za-z0-9]{32,}\b")),
+    ("sendgrid-api-key", re.compile(r"\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b")),
     (
         "db-uri-password",
         re.compile(r"\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis)://[^:\s/]+:[^@\s]{8,}@"),
@@ -264,6 +272,19 @@ def _run_git(workspace: Path, args: list[str]) -> subprocess.CompletedProcess[by
         raise GuardError("git_unavailable") from None
 
 
+def _kill_process_tree(proc: subprocess.Popen[bytes]) -> None:
+    try:
+        if os.name != "nt":
+            os.killpg(proc.pid, signal.SIGKILL)
+        else:
+            proc.kill()
+    except OSError:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+
 def _read_bounded_git_diff(workspace: Path, range_args: list[str]) -> tuple[bytes, bool]:
     cmd = ["git", *_GIT_SAFE_CONFIG, "diff", "--no-color", "--no-ext-diff", *range_args]
     try:
@@ -273,6 +294,7 @@ def _read_bounded_git_diff(workspace: Path, range_args: list[str]) -> tuple[byte
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
+            start_new_session=(os.name != "nt"),
         )
     except OSError:
         raise GuardError("git_unavailable") from None
@@ -280,27 +302,44 @@ def _read_bounded_git_diff(workspace: Path, range_args: list[str]) -> tuple[byte
     chunks: list[bytes] = []
     seen = 0
     truncated = False
-    assert proc.stdout is not None
+    stdout = proc.stdout
+    assert stdout is not None
+
+    def _drain() -> None:
+        nonlocal seen, truncated
+        try:
+            while True:
+                chunk = stdout.read(65536)
+                if not chunk:
+                    break
+                remaining = MAX_RAW_DIFF_BYTES - seen
+                if len(chunk) > remaining:
+                    if remaining > 0:
+                        chunks.append(chunk[:remaining])
+                        seen += remaining
+                    truncated = True
+                    _kill_process_tree(proc)
+                    break
+                chunks.append(chunk)
+                seen += len(chunk)
+        except OSError:
+            pass
+        finally:
+            stdout.close()
+
+    reader = threading.Thread(target=_drain, daemon=True)
+    reader.start()
     try:
-        while True:
-            chunk = proc.stdout.read(65536)
-            if not chunk:
-                break
-            remaining = MAX_RAW_DIFF_BYTES - seen
-            if len(chunk) > remaining:
-                chunks.append(chunk[:remaining])
-                truncated = True
-                proc.kill()
-                break
-            chunks.append(chunk)
-            seen += len(chunk)
         proc.wait(timeout=GIT_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.wait(timeout=5)
+        _kill_process_tree(proc)
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+        reader.join(timeout=2)
         raise GuardError("git_timeout") from None
-    finally:
-        proc.stdout.close()
+    reader.join(timeout=5)
 
     if not truncated and proc.returncode not in (0, 1):
         raise GuardError("git_diff_failed")
@@ -483,6 +522,20 @@ def _resolve_diff_range(
     prev = _run_git(workspace, ["rev-parse", "--verify", "HEAD~1"])
     if prev.returncode == 0:
         return "HEAD~1", ["HEAD~1..HEAD"], shallow
+    head_proc = _run_git(workspace, ["rev-parse", "--verify", "HEAD"])
+    if head_proc.returncode == 0:
+        head_hex = head_proc.stdout.strip().decode("ascii", errors="ignore")
+        if len(head_hex) == 40:
+            empty_tree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+        else:
+            empty_proc = _run_git(workspace, ["hash-object", "-t", "tree", "--stdin"])
+            empty_tree = (
+                empty_proc.stdout.strip().decode("ascii", errors="ignore")
+                if empty_proc.returncode == 0
+                else ""
+            )
+        if empty_tree:
+            return "<empty-tree>", [f"{empty_tree}..HEAD"], shallow
     return "HEAD", ["HEAD"], shallow
 
 
@@ -502,9 +555,39 @@ def _extract_modules(files: list[FileEntry]) -> list[str]:
     return sorted(modules)
 
 
+def _load_check_run() -> Any:
+    path = Path(__file__).resolve().with_name("check_run.py")
+    spec = importlib.util.spec_from_file_location("_adaptorch_check_run_pr", path)
+    if spec is None or spec.loader is None:
+        raise GuardError("snapshot_unavailable")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _compute_live_snapshot(root: Path) -> dict[str, str] | None:
+    try:
+        mod = _load_check_run()
+        prev_cwd = Path.cwd()
+        try:
+            os.chdir(root)
+            snap: dict[str, str] = mod.snapshot()
+            return snap
+        finally:
+            os.chdir(prev_cwd)
+    except (GuardError, OSError, subprocess.SubprocessError, ValueError, RuntimeError):
+        return None
+
+
 def _evaluate_execution_evidence(
     evidence_path: str | None,
     head_sha: str,
+    *,
+    root: Path,
+    working_tree: bool,
+    working_tree_dirty: bool,
+    untracked_count: int,
+    raw_diff_sha256: str,
 ) -> tuple[dict[str, Any], bool]:
     if evidence_path is None:
         return (
@@ -551,6 +634,37 @@ def _evaluate_execution_evidence(
             },
             False,
         )
+    if working_tree or working_tree_dirty:
+        rec_sha = parsed["recorded"]["diff_sha256"]
+        cur_sha = parsed["current"]["diff_sha256"]
+        if untracked_count > 0 or rec_sha != cur_sha:
+            return (
+                {
+                    "status": "WARN",
+                    "verdict": "inconclusive",
+                    "reason": "stale",
+                    "scope": result["scope"],
+                    "revision_match": True,
+                    "snapshot_match": False,
+                },
+                False,
+            )
+        live_snap = _compute_live_snapshot(root)
+        allowed_shas = {raw_diff_sha256}
+        if live_snap is not None:
+            allowed_shas.add(live_snap["diff_sha256"])
+        if live_snap is None or cur_sha not in allowed_shas:
+            return (
+                {
+                    "status": "WARN",
+                    "verdict": "inconclusive",
+                    "reason": "stale",
+                    "scope": result["scope"],
+                    "revision_match": True,
+                    "snapshot_match": False,
+                },
+                False,
+            )
     verdict = str(result["verdict"])
     if verdict == "pass":
         status = "PASS"
@@ -662,10 +776,12 @@ def analyze_repo(
     raw_proc = _run_git(root, ["diff", "--raw", "--no-abbrev", "-z", *range_args])
     submodules = _parse_submodules_raw_z(raw_proc.stdout) if raw_proc.returncode in (0, 1) else set()
     untracked_count = 0
-    if working_tree or resolved_base == "HEAD":
+    if working_tree:
         untracked_proc = _run_git(root, ["ls-files", "--others", "--exclude-standard", "-z"])
         if untracked_proc.returncode == 0 and untracked_proc.stdout:
             untracked_count = sum(1 for item in untracked_proc.stdout.split(b"\0") if item)
+    status_proc = _run_git(root, ["status", "--porcelain"])
+    working_tree_dirty = status_proc.returncode == 0 and bool(status_proc.stdout.strip())
 
     raw_diff, raw_truncated = _read_bounded_git_diff(root, range_args)
     diff_sha256 = hashlib.sha256(raw_diff).hexdigest()
@@ -722,7 +838,15 @@ def analyze_repo(
     modules = _extract_modules(files)
     module_count = len(modules)
 
-    evidence_row, evidence_failed = _evaluate_execution_evidence(evidence_path, head_sha)
+    evidence_row, evidence_failed = _evaluate_execution_evidence(
+        evidence_path,
+        head_sha,
+        root=root,
+        working_tree=working_tree,
+        working_tree_dirty=working_tree_dirty,
+        untracked_count=untracked_count,
+        raw_diff_sha256=diff_sha256,
+    )
 
     checks: list[dict[str, str]] = [
         {
@@ -820,7 +944,15 @@ def analyze_repo(
         topology = TOPOLOGY_PARALLEL_MODULE_SPLIT
         risk = RISK_HIGH if (zero_test_source_edit or ci_files > 0) else RISK_MEDIUM
         reason = "Multi-module or large change; review module boundaries then integrate."
-    elif size_label == "M" or zero_test_source_edit or ci_files > 0 or len(files) > 3:
+    elif (
+        size_label == "M"
+        or zero_test_source_edit
+        or ci_files > 0
+        or len(files) > 3
+        or test_net_deletions > 0
+        or shallow_clone
+        or raw_truncated
+    ):
         topology = TOPOLOGY_SEQUENTIAL_CHECKLIST
         risk = RISK_MEDIUM
         reason = "Run a sequential code, sensitive-path, and verification checklist review."

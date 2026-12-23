@@ -89,7 +89,53 @@ python tools/plan.py --input examples/tasks.json
 
 - **Installation** copies skill instructions and UI metadata via the skills CLI. The Python helpers require a separate clone. No hooks, CI workflows or remote connections are installed. The installer and your agent have their own network and data settings.
 - **Local verification** uses your repository's test runner and your agent's existing permissions. Review commands before allowing them. Project tests can read files and use the network. A written summary carries no independent attestation.
-- **Optional integrations** include a read-only [GitHub Action](https://github.com/dmae97/adaptorch-action) example and a comparison workflow for an existing, authorized [AdaptOrch](https://adaptorch.com) connection. Remote work requires explicit approval of the destination, data and budget.
+- **Optional integrations** include a read-only [GitHub Action](https://github.com/dmae97/adaptorch-action) (v1.2.1) and a companion [MCP server and CLI](https://github.com/dmae97/Adaptorch-MCP) for an existing, authorized [AdaptOrch](https://adaptorch.com) connection. Remote work requires explicit approval of the destination, data and budget.
+
+## For AI coding agents (Claude Code, Codex, Cursor, Copilot, OpenCode)
+
+Install the skills collection once:
+
+```sh
+npx skills add dmae97/adaptorch-skills
+```
+
+Route requests deterministically to the smallest matching skill and offline Python 3.10+ stdlib tool:
+
+| Intent / trigger | Skill | Offline CLI | Exit codes |
+| --- | --- | --- | --- |
+| Unsure where to start | [using-adaptorch](skills/using-adaptorch/SKILL.md) | — | — |
+| Verify a fix or catch skipped/stale runs | [adaptorch-verify](skills/adaptorch-verify/SKILL.md) | `python tools/check_run.py ...` or `tools/junit_evidence.py` | `0` pass, `1` fail, `2` inconclusive/invalid |
+| Review a local PR or diff before merge | [adaptorch-pr-guard](skills/adaptorch-pr-guard/SKILL.md) | `python tools/pr_guard.py --repo . --base origin/main` | `0` OK, `1` blocked, `2` error |
+| Split parallel tasks with shared files | [adaptorch-dag-plan](skills/adaptorch-dag-plan/SKILL.md) | `python tools/plan.py --input tasks.json` | `0` plan, `2` cycle/invalid |
+| Compare competing explanations/sources | [adaptorch-synthesize](skills/adaptorch-synthesize/SKILL.md) | `python tools/synthesize.py --input claims.json` | `0` report, `2` cycle/invalid |
+
+All CLI outputs are JSON on stdout with fixed reason codes and never echo secrets, failure stack traces, or source paths by default. Machine-readable discovery: [catalog.json](catalog.json) · [llms.txt](llms.txt) · [adaptorch.com/llms.txt](https://adaptorch.com/llms.txt).
+
+## Comparison: AdaptOrch Skills vs generic prompting & hosted PR bots
+
+| Capability | AdaptOrch Skills | Generic agent prompts | Hosted LLM PR bots |
+| --- | --- | --- | --- |
+| API key or account required | No (offline local checks) | Depends on host | Usually required |
+| Runtime dependencies | Python 3.10+ stdlib only | None | Remote SaaS / tokens |
+| Catches skipped, empty, and stale runs | Yes (`check_run.py`, `junit_evidence.py`) | No | No |
+| Conflict-clique DAG scheduling | Yes (`plan.py`, `barrier_overhead >= 0`) | No | No |
+| Model echo-chamber provenance checks | Yes (`synthesize.py`) | No | No |
+| Local Zero-Source PR digest & 19 secret rules | Yes (`pr_guard.py`) | No | Code leaves runner |
+| Proves semantic correctness | No (`is_correctness_proof: false`) | No | No |
+
+## Frequently asked questions
+
+**How do I stop a coding agent from claiming skipped tests passed?**
+Use [adaptorch-verify](skills/adaptorch-verify/SKILL.md) with `tools/check_run.py` (for Python `unittest`) or `tools/junit_evidence.py` (for `pytest`, `vitest`, `jest`, Go, or Cargo JUnit XML). Both exit `2` (`all_skipped` or `coverage_gap`) when required tests were skipped or snapshots changed.
+
+**Does AdaptOrch Skills send code or require an API key?**
+No. The five Markdown skills and six stdlib Python tools run locally without an AdaptOrch account, API key, or network request.
+
+**Which test runners and coding agents are supported?**
+The skills install with `npx skills add dmae97/adaptorch-skills` for Claude Code, OpenAI Codex, Cursor, GitHub Copilot, and compatible agents. Offline XML verification parses JUnit XML (with XML namespaces and >1,000 passing cases supported).
+
+**How do AdaptOrch Skills and AdaptOrch PR Guard GitHub Action work together?**
+Use AdaptOrch Skills locally in your coding agent for task planning, test verification, claim auditing, and pre-push diff checks; add [dmae97/adaptorch-action](https://github.com/dmae97/adaptorch-action) in CI for automated PR diff sizing, module coupling waves, CI supply-chain hazard alerts, and SARIF 2.1.0 output.
 
 ## A runner we should test?
 

@@ -44,11 +44,12 @@ with `missing_count: 1` (exit 2).
 
 ## Safety and limits
 
-- Maximum XML size is 2 MiB and maximum case count is 100,000.
+- Maximum XML size is 2 MiB, maximum nesting depth is 64, and maximum case count is 100,000.
 - `<!DOCTYPE` and `<!ENTITY` declarations are rejected before XML parsing (`unsafe_xml`).
+- XML namespaces (such as `xmlns="..."`) are stripped cleanly to local element tags.
 - Each `<testcase>` is counted once using precedence `error > failure > skipped > passed`.
-- Leaf suite headers (`tests`, `failures`, `errors`, `skipped`) are cross-checked against
-  actual child elements so truncated reports fail closed (`inconsistent_junit`).
+- Leaf suite headers (`tests`, `failures`, `errors`, `skipped`) must match exact case counts or element counts so truncated or inflated reports fail closed (`inconsistent_junit`).
+- Suites with more than 1,000 passing cases still support `--requested-id` verification (bounded `requested_ids` up to 1,000).
 - Failure messages, stack traces, and source paths are never echoed in JSON output.
 - Exit codes match `tools/evidence.py`: `0` pass, `1` assertion failure, `2` inconclusive,
   environment error, or invalid input.

@@ -86,15 +86,13 @@ one task writes a path that overlaps another task's reads or writes. Stop fillin
 the wave at the worker limit. The wave takes the maximum duration of its members.
 Sum those maxima to get the barrier schedule estimate.
 
-The planner also computes an event-driven non-barrier `timeline` using priority
-`(-rank, -conflict_degree, id)`. As soon as one task finishes, its worker slot can
-start the highest-priority ready task that does not conflict with currently running
-tasks. `barrier_overhead` equals `planned_duration - timeline_makespan`.
+The planner also computes an event-driven non-barrier `timeline` across deterministic priorities (`(-rank, -conflict_degree, id)`, `(-rank, id)`, and wave order) plus the barrier wave schedule fallback, choosing the minimum makespan so `timeline_makespan <= planned_duration` (`barrier_overhead >= 0`).
 
 For every normalized path touched by a write, all writers on that path or its
 ancestors form a mutual-exclusion clique, and every pure reader on that chain
 conflicts with every writer in that clique. `lower_bounds.conflict` takes the
-maximum of `sum(writer durations) + max(pure reader duration)` across all chains.
+maximum of per-chain bounds and a bounded branch-and-bound maximum-weight clique
+bound over the pairwise conflict graph (capturing cross-path conflict triangles).
 `lower_bounds.combined` is `max(dependency, work, conflict)`.
 
 These greedy schedules do not guarantee an optimal makespan or actual runtime.

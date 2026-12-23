@@ -322,6 +322,38 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(proc.stderr, "")
         self.assertEqual(json.loads(proc.stdout), {"error": "usage"})
 
+    def test_s1_non_negative_barrier_overhead_and_s2_conflict_triangle(self):
+        # S1 witness where a single greedy timeline priority exceeded wave makespan.
+        s1 = plan(
+            {
+                "max_workers": 3,
+                "tasks": [
+                    task("t0", duration=1, reads=[], writes=["f0", "f1"]),
+                    task("t1", duration=5, reads=[], writes=["f0", "f2"]),
+                    task("t2", duration=12, reads=["f1"], writes=[]),
+                    task("t3", "t1", duration=12, reads=["f2"], writes=["f0"]),
+                    task("t4", "t0", "t2", duration=11, reads=[], writes=[]),
+                    task("t5", duration=11, reads=["f1", "f2"], writes=[]),
+                ],
+            }
+        )
+        self.assertGreaterEqual(s1["barrier_overhead"], 0)
+        self.assertLessEqual(s1["timeline_makespan"], s1["planned_duration"])
+
+        # S2 cross-path conflict triangle requires full clique lower bound of 15.
+        s2 = plan(
+            {
+                "max_workers": 3,
+                "tasks": [
+                    task("t1", duration=5, reads=["b"], writes=["a"]),
+                    task("t2", duration=5, reads=["c"], writes=["b"]),
+                    task("t3", duration=5, reads=["a"], writes=["c"]),
+                ],
+            }
+        )
+        self.assertEqual(s2["lower_bounds"]["conflict"], 15)
+        self.assertEqual(s2["lower_bounds"]["combined"], 15)
+
 
 if __name__ == "__main__":
     unittest.main()

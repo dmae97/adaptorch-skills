@@ -22,3 +22,12 @@
 - [Claim synthesis](https://github.com/dmae97/adaptorch-skills/blob/main/docs/synthesize.md): Provenance deduplication and competing claims.
 - [Selection evaluation](https://github.com/dmae97/adaptorch-skills/blob/main/docs/selection.md): Sample and limitations.
 - [License](https://github.com/dmae97/adaptorch-skills/blob/main/LICENSE): Installation and use permitted. Redistribution restricted.
+
+## Install and ecosystem
+
+- Install all skills: `npx skills add dmae97/adaptorch-skills`
+- Install one skill: `npx skills add dmae97/adaptorch-skills --skill adaptorch-verify`
+- Offline Python 3.10+ stdlib tools: `tools/check_run.py`, `tools/junit_evidence.py`, `tools/evidence.py`, `tools/pr_guard.py`, `tools/plan.py`, `tools/synthesize.py` (exit 0 pass, 1 fail/blocked, 2 inconclusive/invalid)
+- Companion GitHub Action: [dmae97/adaptorch-action](https://github.com/dmae97/adaptorch-action)
+- Companion MCP server & CLI: [dmae97/Adaptorch-MCP](https://github.com/dmae97/Adaptorch-MCP)
+- Platform llms.txt: [adaptorch.com/llms.txt](https://adaptorch.com/llms.txt)

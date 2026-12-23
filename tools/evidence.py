@@ -64,36 +64,16 @@ def case_ids(values: Any) -> set[str]:
     return ids
 
 
-def classify(data: Any) -> dict[str, Any]:
-    """Validate all fields before evaluating the current observation."""
-    if not isinstance(data, dict) or data.keys() not in (REQUIRED, REQUIRED | SCOPE):
-        raise Invalid("invalid_shape")
-    recorded = require_snapshot(data["recorded"])
-    current = require_snapshot(data["current"])
-    runner = data["runner"]
-    if not isinstance(runner, str) or runner not in _RUNNERS:
-        raise Invalid("invalid_runner")
-    code = data["exit_code"]
-    if code is not None and (type(code) is not int or not 0 <= code <= 255):
-        raise Invalid("invalid_exit")
-    counts = data["counts"]
-    if counts is not None and (
-        not isinstance(counts, dict)
-        or counts.keys() != COUNTS
-        or any(type(n) is not int or not 0 <= n <= MAX_COUNT for n in counts.values())
-        or counts["total"] != sum(counts[k] for k in COUNTS - {"total"})
-    ):
-        raise Invalid("invalid_counts")
-
-    scoped = "requested_ids" in data
-    missing = 0
-    if scoped:
-        requested = case_ids(data["requested_ids"])
-        passed = case_ids(data["passed_ids"])
-        if not requested or counts is None or len(passed) != counts["passed"]:
-            raise Invalid("invalid_scope")
-        missing = len(requested - passed)
-
+def _verdict_from_validated(
+    recorded: dict[str, str],
+    current: dict[str, str],
+    runner: str,
+    code: int | None,
+    counts: dict[str, int] | None,
+    *,
+    scoped: bool,
+    missing: int,
+) -> dict[str, Any]:
     def outcome(verdict: str, reason: str) -> dict[str, Any]:
         return {
             "verdict": verdict,
@@ -124,6 +104,47 @@ def classify(data: Any) -> dict[str, Any]:
     if missing or (not scoped and counts["skipped"]):
         return outcome("inconclusive", "coverage_gap")
     return outcome("pass", "observed_pass")
+
+
+def classify(data: Any) -> dict[str, Any]:
+    """Validate all fields before evaluating the current observation."""
+    if not isinstance(data, dict) or data.keys() not in (REQUIRED, REQUIRED | SCOPE):
+        raise Invalid("invalid_shape")
+    recorded = require_snapshot(data["recorded"])
+    current = require_snapshot(data["current"])
+    runner = data["runner"]
+    if not isinstance(runner, str) or runner not in _RUNNERS:
+        raise Invalid("invalid_runner")
+    code = data["exit_code"]
+    if code is not None and (type(code) is not int or not 0 <= code <= 255):
+        raise Invalid("invalid_exit")
+    counts = data["counts"]
+    if counts is not None and (
+        not isinstance(counts, dict)
+        or counts.keys() != COUNTS
+        or any(type(n) is not int or not 0 <= n <= MAX_COUNT for n in counts.values())
+        or counts["total"] != sum(counts[k] for k in COUNTS - {"total"})
+    ):
+        raise Invalid("invalid_counts")
+
+    scoped = "requested_ids" in data
+    missing = 0
+    if scoped:
+        requested = case_ids(data["requested_ids"])
+        passed = case_ids(data["passed_ids"])
+        if not requested or counts is None or len(passed) != counts["passed"]:
+            raise Invalid("invalid_scope")
+        missing = len(requested - passed)
+
+    return _verdict_from_validated(
+        recorded,
+        current,
+        runner,
+        code,
+        counts,
+        scoped=scoped,
+        missing=missing,
+    )
 
 
 def invalid(reason: str) -> dict[str, Any]:

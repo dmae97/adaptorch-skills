@@ -201,3 +201,54 @@ class PrGuardTests(unittest.TestCase):
         self.assertEqual(parsed["counts"]["untracked_files"], 1)
         checks = {item["name"]: item["status"] for item in parsed["checks"]}
         self.assertEqual(checks["diff-integrity"], "WARN")
+
+    def test_s6_single_commit_repo_and_dirty_working_tree_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            rp = Path(td)
+            subprocess.run(["git", "init", "-q", "-b", "main"], cwd=rp, env=self.env, check=True)
+            (rp / "src").mkdir()
+            syn = "sk" + "-proj-" + ("Z" * 24)
+            (rp / "src" / "app.py").write_text(f'K = "{syn}"\n', encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=rp, env=self.env, check=True)
+            subprocess.run(
+                [
+                    "git",
+                    "-c",
+                    "user.name=Example",
+                    "-c",
+                    "user.email=test@example.invalid",
+                    "commit",
+                    "-qm",
+                    "init",
+                ],
+                cwd=rp,
+                env=self.env,
+                check=True,
+            )
+            head = subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=rp, env=self.env, text=True
+            ).strip()
+            p6a, c6a = analyze_repo(rp)
+            self.assertEqual(c6a, 1)
+            self.assertEqual(p6a["base_ref"], "<empty-tree>")
+            self.assertEqual(p6a["counts"]["changed_files"], 1)
+            self.assertEqual(p6a["counts"]["secret_alerts"], 1)
+
+            (rp / "src" / "app.py").write_text('K = "dirty"\n', encoding="utf-8")
+            ev = rp / "ev.json"
+            ev.write_text(
+                json.dumps(
+                    {
+                        "recorded": {"revision": head, "diff_sha256": "b" * 64},
+                        "current": {"revision": head, "diff_sha256": "b" * 64},
+                        "runner": "completed",
+                        "exit_code": 0,
+                        "counts": {"total": 1, "passed": 1, "failed": 0, "skipped": 0, "errors": 0},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            p6b, _ = analyze_repo(rp, working_tree=True, evidence_path=str(ev))
+            self.assertEqual(p6b["summary"]["execution_evidence"]["status"], "WARN")
+            self.assertEqual(p6b["summary"]["execution_evidence"]["reason"], "stale")
+            self.assertIs(p6b["summary"]["execution_evidence"]["snapshot_match"], False)

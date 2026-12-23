@@ -13,6 +13,7 @@ from typing import Any, NoReturn
 
 MAX_XML_BYTES = 2 * 1024 * 1024
 MAX_XML_CASES = 100_000
+MAX_XML_DEPTH = 64
 MAX_SNAPSHOT_BYTES = 16 * 1024
 MAX_IDS_FILE_BYTES = 256 * 1024
 
@@ -69,30 +70,35 @@ def _sanitize_case_id(classname: str, name: str) -> str:
     return cleaned
 
 
-def _case_status(case: ET.Element) -> str:
-    has_error = False
-    has_failure = False
-    has_skipped = False
+def _local_tag(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1] if "}" in tag else tag
+
+
+def _case_status_and_elements(case: ET.Element) -> tuple[str, int, int, int]:
+    err_elems = 0
+    fail_elems = 0
+    skip_elems = 0
     for child in case:
-        tag = child.tag
+        tag = _local_tag(child.tag)
         if tag == "error":
-            has_error = True
+            err_elems += 1
         elif tag == "failure":
-            has_failure = True
+            fail_elems += 1
         elif tag == "skipped":
-            has_skipped = True
-    if has_error:
-        return "errors"
-    if has_failure:
-        return "failed"
-    if has_skipped:
-        return "skipped"
-    return "passed"
+            skip_elems += 1
+    if err_elems:
+        return "errors", err_elems, fail_elems, skip_elems
+    if fail_elems:
+        return "failed", err_elems, fail_elems, skip_elems
+    if skip_elems:
+        return "skipped", err_elems, fail_elems, skip_elems
+    return "passed", err_elems, fail_elems, skip_elems
 
 
 def _check_header_counts(
     suite: ET.Element,
     counts: dict[str, int],
+    elem_counts: dict[str, int],
 ) -> None:
     declared_tests = _parse_non_neg_int(suite.attrib.get("tests"))
     if declared_tests is not None and declared_tests != counts["total"]:
@@ -101,45 +107,76 @@ def _check_header_counts(
         declared = _parse_non_neg_int(suite.attrib.get(attr))
         if declared is None:
             continue
-        actual = counts[key]
-        if (actual == 0 and declared > 0) or (actual > 0 and declared == 0):
+        if declared not in {counts[key], elem_counts[key]}:
             raise _InvalidInput("inconsistent_junit")
 
 
 def _walk_suite(
-    suite: ET.Element,
+    root: ET.Element,
     all_case_ids: list[str],
     passed_case_ids: list[str],
 ) -> dict[str, int]:
-    totals = {"total": 0, "passed": 0, "failed": 0, "skipped": 0, "errors": 0}
-    child_suites = False
-    for child in suite:
-        if child.tag == "testsuite":
-            child_suites = True
-            sub = _walk_suite(child, all_case_ids, passed_case_ids)
-            for key in totals:
-                totals[key] += sub[key]
-        elif child.tag == "testcase":
-            if len(all_case_ids) >= MAX_XML_CASES:
-                raise _InvalidInput("too_many_cases")
-            status = _case_status(child)
-            case_id = _sanitize_case_id(
-                child.attrib.get("classname", ""),
-                child.attrib.get("name", ""),
-            )
-            all_case_ids.append(case_id)
-            if status == "passed":
-                passed_case_ids.append(case_id)
-            totals["total"] += 1
-            totals[status] += 1
-        elif child.tag == "testsuites":
-            child_suites = True
-            sub = _walk_suite(child, all_case_ids, passed_case_ids)
-            for key in totals:
-                totals[key] += sub[key]
-    if not child_suites or "tests" in suite.attrib:
-        _check_header_counts(suite, totals)
-    return totals
+    def _empty_counts() -> dict[str, int]:
+        return {"total": 0, "passed": 0, "failed": 0, "skipped": 0, "errors": 0}
+
+    stack: list[tuple[ET.Element, int, bool, bool, dict[str, int], dict[str, int]]] = [
+        (root, 1, False, False, _empty_counts(), {"failed": 0, "errors": 0, "skipped": 0})
+    ]
+    root_totals: dict[str, int] | None = None
+
+    while stack:
+        suite, depth, expanded, has_child_suites, totals, elem_totals = stack.pop()
+        if depth > MAX_XML_DEPTH:
+            raise _InvalidInput("invalid_junit")
+        if not expanded:
+            children = [
+                child for child in suite if _local_tag(child.tag) in {"testsuite", "testsuites", "testcase"}
+            ]
+            sub_suites: list[ET.Element] = []
+            for child in children:
+                tag = _local_tag(child.tag)
+                if tag in {"testsuite", "testsuites"}:
+                    sub_suites.append(child)
+                elif tag == "testcase":
+                    if len(all_case_ids) >= MAX_XML_CASES:
+                        raise _InvalidInput("too_many_cases")
+                    status, err_n, fail_n, skip_n = _case_status_and_elements(child)
+                    case_id = _sanitize_case_id(
+                        child.attrib.get("classname", ""),
+                        child.attrib.get("name", ""),
+                    )
+                    all_case_ids.append(case_id)
+                    if status == "passed":
+                        passed_case_ids.append(case_id)
+                    totals["total"] += 1
+                    totals[status] += 1
+                    elem_totals["errors"] += err_n
+                    elem_totals["failed"] += fail_n
+                    elem_totals["skipped"] += skip_n
+            stack.append((suite, depth, True, bool(sub_suites), totals, elem_totals))
+            for sub in reversed(sub_suites):
+                stack.append(
+                    (sub, depth + 1, False, False, _empty_counts(), {"failed": 0, "errors": 0, "skipped": 0})
+                )
+        else:
+            if not has_child_suites or "tests" in suite.attrib:
+                _check_header_counts(suite, totals, elem_totals)
+            if stack:
+                # Aggregate into the nearest ancestor frame that is already expanded.
+                for idx in range(len(stack) - 1, -1, -1):
+                    if stack[idx][2]:
+                        parent_totals = stack[idx][4]
+                        parent_elems = stack[idx][5]
+                        for key in totals:
+                            parent_totals[key] += totals[key]
+                        for key in elem_totals:
+                            parent_elems[key] += elem_totals[key]
+                        break
+            else:
+                root_totals = totals
+
+    assert root_totals is not None
+    return root_totals
 
 
 def parse_junit(raw: bytes) -> tuple[dict[str, int], list[str], list[str]]:
@@ -150,9 +187,9 @@ def parse_junit(raw: bytes) -> tuple[dict[str, int], list[str], list[str]]:
         raise _InvalidInput("unsafe_xml")
     try:
         root = ET.fromstring(raw.decode("utf-8-sig"))
-    except (UnicodeError, ET.ParseError):
+    except (UnicodeError, ET.ParseError, RecursionError):
         raise _InvalidInput("invalid_junit") from None
-    if root.tag not in {"testsuite", "testsuites"}:
+    if _local_tag(root.tag) not in {"testsuite", "testsuites"}:
         raise _InvalidInput("invalid_junit")
 
     all_case_ids: list[str] = []
@@ -266,14 +303,42 @@ def evaluate_junit(
         "counts": counts,
     }
     if requested_ids is not None:
-        if len(passed_ids) > _EVIDENCE.MAX_IDS:
-            raise _InvalidInput("invalid_scope")
         if len(set(passed_ids)) != len(passed_ids):
             raise _InvalidInput("duplicate_id")
-        observation["requested_ids"] = requested_ids
-        observation["passed_ids"] = passed_ids
+        if len(passed_ids) <= _EVIDENCE.MAX_IDS:
+            observation["requested_ids"] = requested_ids
+            observation["passed_ids"] = passed_ids
+        else:
+            try:
+                rec_valid = _EVIDENCE.require_snapshot(recorded)
+                cur_valid = _EVIDENCE.require_snapshot(current)
+                requested_set = _EVIDENCE.case_ids(requested_ids)
+                if not requested_set:
+                    raise _InvalidInput("invalid_scope")
+                if exit_code is not None and (type(exit_code) is not int or not 0 <= exit_code <= 255):
+                    raise _InvalidInput("invalid_exit")
+                if counts["total"] != counts["passed"] + counts["failed"] + counts["skipped"] + counts["errors"]:
+                    raise _InvalidInput("invalid_counts")
+                missing = len(requested_set - set(passed_ids))
+                result = _EVIDENCE._verdict_from_validated(
+                    rec_valid,
+                    cur_valid,
+                    runner,
+                    exit_code,
+                    counts,
+                    scoped=True,
+                    missing=missing,
+                )
+            except _EVIDENCE.Invalid as exc:
+                raise _InvalidInput(str(exc)) from None
+            if include_observation and result["verdict"] != "invalid":
+                result["observation"] = {
+                    **observation,
+                    "requested_ids": requested_ids,
+                }
+            return result
     try:
-        result: dict[str, Any] = _EVIDENCE.classify(observation)
+        result = _EVIDENCE.classify(observation)
     except _EVIDENCE.Invalid as exc:
         raise _InvalidInput(str(exc)) from None
     if include_observation and result["verdict"] != "invalid":

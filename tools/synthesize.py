@@ -167,7 +167,7 @@ def _parse_input(
         ):
             raise InvalidSynthesis("invalid_evidence")
         refs: list[EvidenceRef] = []
-        seen_pairs: set[tuple[str, str]] = set()
+        seen_sources: dict[str, str] = {}
         for item in raw_evidence:
             if (
                 not isinstance(item, dict)
@@ -181,10 +181,12 @@ def _parse_input(
             stance = item["stance"]
             if not isinstance(stance, str) or stance not in STANCES:
                 raise InvalidSynthesis("invalid_stance")
-            pair = (src_id, stance)
-            if pair in seen_pairs:
-                raise InvalidSynthesis("duplicate_evidence")
-            seen_pairs.add(pair)
+            prev_stance = seen_sources.get(src_id)
+            if prev_stance is not None:
+                if prev_stance == stance:
+                    raise InvalidSynthesis("duplicate_evidence")
+                raise InvalidSynthesis("conflicting_source_stance")
+            seen_sources[src_id] = stance
             location = (
                 _require_text(item["location"], 256, "invalid_location")
                 if "location" in item
@@ -253,7 +255,7 @@ def _cluster_counts(
 def _claim_verdict(
     supporting: list[Source],
     conflicting: list[Source],
-    independent_support_count: int,
+    non_model_support_roots: int,
 ) -> str:
     primary_support = sum(1 for src in supporting if src.kind in PRIMARY_KINDS)
     primary_conflict = sum(1 for src in conflicting if src.kind in PRIMARY_KINDS)
@@ -265,7 +267,7 @@ def _claim_verdict(
         return "unsupported"
     if all(src.kind == "model_output" for src in supporting):
         return "model_only_unverified"
-    if independent_support_count >= 2 and primary_support >= 1:
+    if non_model_support_roots >= 2 and primary_support >= 1:
         return "corroborated"
     if primary_support >= 1:
         return "single_source_supported"
@@ -300,9 +302,12 @@ def synthesize(data: Any) -> dict[str, Any]:
 
         raw_sup, ind_sup, shared_sup = _cluster_counts(supporting_ids, roots)
         raw_con, ind_con, shared_con = _cluster_counts(conflicting_ids, roots)
+        non_model_sup_roots = len(
+            {root_key for sid in supporting_ids for root_key in roots[sid] if not root_key.startswith("model:")}
+        )
         primary_sup = sorted(src.id for src in supporting if src.kind in PRIMARY_KINDS)
         primary_con = sorted(src.id for src in conflicting if src.kind in PRIMARY_KINDS)
-        verdict = _claim_verdict(supporting, conflicting, ind_sup)
+        verdict = _claim_verdict(supporting, conflicting, non_model_sup_roots)
         echo_detected = bool(shared_sup)
 
         claim_verdicts[claim_id] = verdict
@@ -369,12 +374,13 @@ def synthesize(data: Any) -> dict[str, Any]:
             for cid in ordered
             if claim_verdicts[cid] in {"corroborated", "single_source_supported"}
         ]
-        others_ruled_out = len(grounded) == 1 and all(
+        resolved = len(grounded) == 1 and all(
             claim_verdicts[cid] in {"refuted_by_primary", "unsupported"}
+            or bool(claim_support_primary[grounded[0]] & claim_conflict_primary[cid])
             for cid in ordered
             if cid != grounded[0]
         )
-        needs_experiment = not discriminating and not others_ruled_out
+        needs_experiment = not resolved
         if needs_experiment:
             undecided_groups += 1
         unresolved = (
@@ -386,7 +392,7 @@ def synthesize(data: Any) -> dict[str, Any]:
             "group": idx,
             "claims": ordered,
             "discriminating_primary_sources": discriminating,
-            "uniquely_grounded_claim": grounded[0] if others_ruled_out else None,
+            "uniquely_grounded_claim": grounded[0] if resolved else None,
             "needs_deciding_experiment": needs_experiment,
             "unresolved_claims": unresolved,
         })

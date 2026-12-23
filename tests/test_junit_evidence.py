@@ -140,3 +140,60 @@ class JUnitEvidenceTests(unittest.TestCase):
 
         code_usage, res_usage = _run_cli("--unknown")
         self.assertEqual((code_usage, res_usage["reason"]), (2, "usage"))
+
+    def test_s7_xmlns_deep_nesting_large_suite_and_header_mismatch(self) -> None:
+        snap_json = json.dumps(SNAP_A)
+
+        # S7a: XML namespaces accepted.
+        ns_xml = (
+            b'<testsuites xmlns="https://example.invalid/junit">'
+            b'<testsuite tests="1"><testcase classname="pkg" name="ok"/></testsuite>'
+            b"</testsuites>"
+        )
+        code_ns, res_ns = _run_cli(
+            "--junit", "-", "--recorded", snap_json, "--current", snap_json, stdin_bytes=ns_xml
+        )
+        self.assertEqual((code_ns, res_ns["verdict"], res_ns["reason"]), (0, "pass", "observed_pass"))
+
+        # S7b: deeply nested suites rejected cleanly without RecursionError.
+        deep_xml = b"<testsuite>" * 1200 + b"</testsuite>" * 1200
+        code_deep, res_deep = _run_cli(
+            "--junit", "-", "--recorded", snap_json, "--current", snap_json, stdin_bytes=deep_xml
+        )
+        self.assertEqual((code_deep, res_deep["verdict"], res_deep["reason"]), (2, "invalid", "invalid_junit"))
+
+        # S7c: >1,000 passing cases still work with --requested-id.
+        big_xml = (
+            '<testsuite tests="1001">'
+            + "".join(f'<testcase classname="pkg" name="t{i}"/>' for i in range(1001))
+            + "</testsuite>"
+        ).encode("utf-8")
+        code_big, res_big = _run_cli(
+            "--junit",
+            "-",
+            "--recorded",
+            snap_json,
+            "--current",
+            snap_json,
+            "--requested-id",
+            "pkg.t0",
+            stdin_bytes=big_xml,
+        )
+        self.assertEqual((code_big, res_big["verdict"], res_big["scope"]), (0, "pass", "requested"))
+
+        # S7d: declared failure count must match case count or element count.
+        mismatch_xml = (
+            b'<testsuite tests="1" failures="2"><testcase classname="pkg" name="t1"><failure/></testcase></testsuite>'
+        )
+        code_mm, res_mm = _run_cli(
+            "--junit",
+            "-",
+            "--recorded",
+            snap_json,
+            "--current",
+            snap_json,
+            "--exit-code",
+            "1",
+            stdin_bytes=mismatch_xml,
+        )
+        self.assertEqual((code_mm, res_mm["verdict"], res_mm["reason"]), (2, "invalid", "inconsistent_junit"))

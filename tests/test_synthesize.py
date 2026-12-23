@@ -145,3 +145,66 @@ class SynthesizeTests(unittest.TestCase):
                     "claims": [{"id": "c", "summary": "s", "evidence": []}],
                 }
             )
+
+    def test_s3_s4_s5_model_exclusion_three_way_groups_and_conflicting_stance(self) -> None:
+        # S3: 1 primary_log + 1 model_output must not become corroborated.
+        s3 = synthesize(
+            {
+                "decision": "d",
+                "sources": [
+                    {"id": "p1", "kind": "primary_log"},
+                    {"id": "m1", "kind": "model_output", "origin": "alpha"},
+                ],
+                "claims": [
+                    {
+                        "id": "c1",
+                        "summary": "s",
+                        "evidence": [
+                            {"source": "p1", "stance": "supports"},
+                            {"source": "m1", "stance": "supports"},
+                        ],
+                    }
+                ],
+            }
+        )
+        self.assertEqual(s3["claims"][0]["verdict"], "single_source_supported")
+
+        # S4: 3-way competing group stays unresolved while two claims lack refutation.
+        s4 = synthesize(
+            {
+                "decision": "d",
+                "sources": [
+                    {"id": "p1", "kind": "primary_log"},
+                    {"id": "p2", "kind": "test_run"},
+                ],
+                "claims": [
+                    {"id": "c1", "summary": "s1", "evidence": [{"source": "p1", "stance": "supports"}]},
+                    {"id": "c2", "summary": "s2", "evidence": [{"source": "p1", "stance": "conflicts"}]},
+                    {"id": "c3", "summary": "s3", "evidence": [{"source": "p2", "stance": "supports"}]},
+                ],
+                "competing_groups": [["c1", "c2", "c3"]],
+            }
+        )
+        grp = s4["competing_groups"][0]
+        self.assertTrue(grp["needs_deciding_experiment"])
+        self.assertIsNone(grp["uniquely_grounded_claim"])
+        self.assertEqual(grp["unresolved_claims"], ["c1", "c3"])
+
+        # S5: same source cannot both support and conflict with one claim.
+        with self.assertRaisesRegex(InvalidSynthesis, "conflicting_source_stance"):
+            synthesize(
+                {
+                    "decision": "d",
+                    "sources": [{"id": "p1", "kind": "primary_log"}],
+                    "claims": [
+                        {
+                            "id": "c1",
+                            "summary": "s1",
+                            "evidence": [
+                                {"source": "p1", "stance": "supports"},
+                                {"source": "p1", "stance": "conflicts"},
+                            ],
+                        }
+                    ],
+                }
+            )
