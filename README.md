@@ -1,26 +1,61 @@
 # AdaptOrch Skills
 
-**Your agent says the tests passed. Which assertions actually ran?**
+**Your agent says the tests passed. Did it fix the code, or the tests?**
 
-[한국어](README.ko.md) · [Try the example](#reproduce-it) · [Codex workflow](docs/codex.md) · [Skill catalog](catalog.json) · [Report a missed check](CONTRIBUTING.md)
+[한국어](README.ko.md) · [Test gate](docs/test-gate.md) · [Stop hook](docs/stop-hook.md) · [Codex workflow](docs/codex.md) · [Skill catalog](catalog.json) · [Report a missed check](CONTRIBUTING.md)
 
-![Two Python unittest commands exit 0. MissingRates skips the test. WithRates checks the 500-cent shipping rate.](docs/shipping.svg)
+![python -m unittest says OK. The gate says REVIEW and shows the old and the new line of the rewritten test.](docs/test-gate.svg)
 
-AdaptOrch Skills helps Codex, Cursor and Claude Code users check test evidence before accepting a fix. Start with [adaptorch-verify](skills/adaptorch-verify/SKILL.md). It asks the agent to match a claim to the current Git change, the command it ran and the behavior the test exercised. Local checks need no AdaptOrch account, API key or MCP server.
+The picture shows what this command prints. It needs Git, Python 3.10+ and [uv](https://docs.astral.sh/uv/), and no account or API key:
+
+```sh
+uvx --from git+https://github.com/dmae97/adaptorch-skills@v1.3.0 adaptorch-gate --demo
+```
+
+Leave out `--demo` to judge your own change. The gate finds the base and the test command, or you name them:
+
+```sh
+uvx --from git+https://github.com/dmae97/adaptorch-skills@v1.3.0 adaptorch-gate --base origin/main -- npm test
+```
+
+It answers three questions that an exit code of 0 leaves open:
+
+| Question | How it finds out |
+| --- | --- |
+| Did the tests run at all? | It reads the outcome of each test. A run that skipped every test is no pass. |
+| Did the change hide or rewrite a test? | It runs the same command on the new code with the test files, snapshots and mocks of the base, and compares test by test. |
+| Do the new tests show what the change does? | It runs the new and edited tests on the old code and counts those that fail there. |
+
+pytest, unittest, Vitest, Jest, `node --test`, Mocha, Bun, Deno and Go need no setup, also behind `npm test`. Any other runner can hand it a JUnit file. [How it works, what we measured and what it misses](docs/test-gate.md)
+
+## Use it where you need it
+
+| Where | How |
+| --- | --- |
+| In your coding agent | [Install the skill](#install-one-skill) `adaptorch-verify`. The gate comes with it |
+| Before each push | Add the [pre-commit hook](docs/test-gate.md#before-each-push) |
+| When Claude Code wants to stop | Add the [Stop hook](docs/stop-hook.md) |
+| On pull requests | Turn on `test-gate` in the [GitHub Action](https://github.com/dmae97/adaptorch-action) |
 
 ## Install one skill
 
-Run this in your project with Node.js and npm available. Choose the target agent when prompted. The tested installer, `skills@1.11.0`, requires Node.js 22.20 or newer.
+Run this in your project with Node.js 22.20 or newer. Choose the target agent when prompted. The command names the version of the installer that our CI tests.
 
 ```sh
-npx skills add dmae97/adaptorch-skills --skill adaptorch-verify
+npx skills@1.11.0 add dmae97/adaptorch-skills --skill adaptorch-verify
 ```
 
 Then ask your agent in a trusted checkout:
 
 > Use adaptorch-verify on my current change. Run the relevant local tests once. Tell me what passed, what was skipped, and what evidence is still missing.
 
-For the full collection, run `npx skills add dmae97/adaptorch-skills`. To inspect the list first, append `--list`. For a specific target, add `-a codex` or `-a cursor`. You can also copy the chosen folder from `skills/` into your agent's project skills directory and keep the [license](LICENSE) alongside it.
+In Claude Code 2.1.275 or later you can install all five skills as a plugin instead:
+
+```
+/plugin install adaptorch-skills --marketplace dmae97/adaptorch-skills
+```
+
+For the full collection in another agent, run `npx skills@1.11.0 add dmae97/adaptorch-skills`. To inspect the list first, append `--list`. For a specific target, add `-a codex` or `-a cursor`. You can also copy the chosen folder from `skills/` into your agent's project skills directory and keep the [license](LICENSE) alongside it.
 
 ## Reproduce it
 
@@ -60,7 +95,7 @@ The second failure is intentional. Ask your agent which run could catch the bug 
 | When you need to… | Skill | Expected output |
 | --- | --- | --- |
 | Decide where to start | [using-adaptorch](skills/using-adaptorch/SKILL.md) | The smallest check that answers the question |
-| Confirm a fix | [adaptorch-verify](skills/adaptorch-verify/SKILL.md) | The revision, command, outcome, skips and remaining gap |
+| Confirm a fix | [adaptorch-verify](skills/adaptorch-verify/SKILL.md) | The revision, command, outcome, skips, rewritten tests and remaining gap |
 | Split work across agents | [adaptorch-dag-plan](skills/adaptorch-dag-plan/SKILL.md) | Parallel tasks, shared files and integration order |
 | Review a pull request | [adaptorch-pr-guard](skills/adaptorch-pr-guard/SKILL.md) | Changed files, test edits, sensitive paths and execution evidence |
 | Compare two explanations | [adaptorch-synthesize](skills/adaptorch-synthesize/SKILL.md) | Source references, conflicting evidence and an unresolved question |
@@ -77,6 +112,8 @@ python tools/plan.py --input examples/tasks.json
 
 | Question | What to inspect |
 | --- | --- |
+| Did this change hide a failing test or rewrite an expectation? | The [test gate](skills/adaptorch-verify/scripts/test_gate.py) comes with `adaptorch-verify`. It runs your command on the change, then again with the test files of the base, and compares the two runs test by test. |
+| Can Claude Code be sent back when a test went missing? | Yes, with an optional [Stop hook](docs/stop-hook.md) that you add yourself. |
 | Can a skipped test pass the check? | The [unittest adapter](docs/check-run.md) reports `all_skipped` for this example. It compares the Git revision and tracked state before and after the run. |
 | Can I check pytest, vitest, jest, Go, or Cargo XML? | The [JUnit XML adapter](docs/junit-evidence.md) verifies suite headers safely and classifies observations against `--snapshot-only` Git snapshots. |
 | Can I check a CI report offline? | The [JSON evaluator](docs/evidence.md) compares supplied snapshots, case IDs and counters. The caller is responsible for the source of those observations. |
@@ -87,16 +124,16 @@ python tools/plan.py --input examples/tasks.json
 
 ## What runs where
 
-- **Installation** copies skill instructions and UI metadata via the skills CLI. The Python helpers require a separate clone. No hooks, CI workflows or remote connections are installed. The installer and your agent have their own network and data settings.
+- **Installation** copies skill instructions and UI metadata via the skills CLI. With `adaptorch-verify` comes one Python file, the [test gate](skills/adaptorch-verify/scripts/test_gate.py). The helpers in `tools/` require a separate clone. No hooks, CI workflows or remote connections are installed, and the Claude Code plugin brings the same five skills and nothing else. The installer and your agent have their own network and data settings.
 - **Local verification** uses your repository's test runner and your agent's existing permissions. Review commands before allowing them. Project tests can read files and use the network. A written summary carries no independent attestation.
-- **Optional integrations** include a read-only [GitHub Action](https://github.com/dmae97/adaptorch-action) (v1.2.2) and a companion [MCP server and CLI](https://github.com/dmae97/Adaptorch-MCP) for an existing, authorized [AdaptOrch](https://adaptorch.com) connection. Remote work requires explicit approval of the destination, data and budget.
+- **Optional integrations** include a read-only [GitHub Action](https://github.com/dmae97/adaptorch-action) (v1.3.0) and a companion [MCP server and CLI](https://github.com/dmae97/Adaptorch-MCP) for an existing, authorized [AdaptOrch](https://adaptorch.com) connection. Remote work requires explicit approval of the destination, data and budget.
 
 ## For AI coding agents (Claude Code, Codex, Cursor, Copilot, OpenCode)
 
 Install the skills collection once:
 
 ```sh
-npx skills add dmae97/adaptorch-skills
+npx skills@1.11.0 add dmae97/adaptorch-skills
 ```
 
 Route requests deterministically to the smallest matching skill and offline Python 3.10+ stdlib tool:
@@ -104,35 +141,27 @@ Route requests deterministically to the smallest matching skill and offline Pyth
 | Intent / trigger | Skill | Offline CLI | Exit codes |
 | --- | --- | --- | --- |
 | Unsure where to start | [using-adaptorch](skills/using-adaptorch/SKILL.md) | — | — |
-| Verify a fix or catch skipped/stale runs | [adaptorch-verify](skills/adaptorch-verify/SKILL.md) | `python tools/check_run.py ...` or `tools/junit_evidence.py` | `0` pass, `1` fail, `2` inconclusive/invalid |
+| Verify a fix or catch skipped, hidden or rewritten tests | [adaptorch-verify](skills/adaptorch-verify/SKILL.md) | `python scripts/test_gate.py --base origin/main -- <test command>` in the installed skill, or `adaptorch-gate` | `0` pass, `1` fail, `2` hold or review, `3` could not start |
 | Review a local PR or diff before merge | [adaptorch-pr-guard](skills/adaptorch-pr-guard/SKILL.md) | `python tools/pr_guard.py --repo . --base origin/main` | `0` OK, `1` blocked, `2` error |
 | Split parallel tasks with shared files | [adaptorch-dag-plan](skills/adaptorch-dag-plan/SKILL.md) | `python tools/plan.py --input tasks.json` | `0` plan, `2` cycle/invalid |
 | Compare competing explanations/sources | [adaptorch-synthesize](skills/adaptorch-synthesize/SKILL.md) | `python tools/synthesize.py --input claims.json` | `0` report, `2` cycle/invalid |
 
-All CLI outputs are JSON on stdout with fixed reason codes and never echo secrets, failure stack traces, or source paths by default. Machine-readable discovery: [catalog.json](catalog.json) · [llms.txt](llms.txt) · [adaptorch.com/llms.txt](https://adaptorch.com/llms.txt).
+The tools print JSON on stdout with fixed reason codes. The test gate prints text in a terminal and JSON otherwise, and it shows the lines of a test that changed. The other tools never echo secrets, failure stack traces, or source paths by default. Machine-readable discovery: [catalog.json](catalog.json) · [llms.txt](llms.txt) · [adaptorch.com/llms.txt](https://adaptorch.com/llms.txt).
 
-## Comparison: AdaptOrch Skills vs generic prompting & hosted PR bots
+## What it does not replace
 
-| Capability | AdaptOrch Skills | Generic agent prompts | Hosted LLM PR bots |
-| --- | --- | --- | --- |
-| API key or account required | No (offline local checks) | Depends on host | Usually required |
-| Runtime dependencies | Python 3.10+ stdlib only | None | Remote SaaS / tokens |
-| Catches skipped, empty, and stale runs | Yes (`check_run.py`, `junit_evidence.py`) | No | No |
-| Conflict-clique DAG scheduling | Yes (`plan.py`, `barrier_overhead >= 0`) | No | No |
-| Model echo-chamber provenance checks | Yes (`synthesize.py`) | No | No |
-| Local Zero-Source PR digest, 19 secret + entropy rules & 6 CI hazard rules | Yes (`pr_guard.py`) | No | Code leaves runner |
-| Proves semantic correctness | No (`is_correctness_proof: false`) | No | No |
+These checks tell you what ran and what a change did to its tests. They do not read the code for you: keep your linter, your reviewers and any review bot that you like. [Other tools](docs/test-gate.md#other-tools) names projects that check a fix or a test suite in another way.
 
 ## Frequently asked questions
 
 **How do I stop a coding agent from claiming skipped tests passed?**
-Use [adaptorch-verify](skills/adaptorch-verify/SKILL.md) with `tools/check_run.py` (for Python `unittest`) or `tools/junit_evidence.py` (for `pytest`, `vitest`, `jest`, Go, or Cargo JUnit XML). Both exit `2` (`all_skipped` or `coverage_gap`) when required tests were skipped or snapshots changed.
+Install [adaptorch-verify](skills/adaptorch-verify/SKILL.md) and let the agent run its `scripts/test_gate.py`. It exits `2` when no test ran, when a test of the base no longer runs and no longer passes, or when a test passes only because the change rewrote it.
 
 **Does AdaptOrch Skills send code or require an API key?**
-No. The five Markdown skills and six stdlib Python tools run locally without an AdaptOrch account, API key, or network request.
+No. The five Markdown skills, the test gate and the six stdlib Python tools run locally without an AdaptOrch account, API key, or network request.
 
 **Which test runners and coding agents are supported?**
-The skills install with `npx skills add dmae97/adaptorch-skills` for Claude Code, OpenAI Codex, Cursor, GitHub Copilot, and compatible agents. Offline XML verification parses JUnit XML (with XML namespaces and >1,000 passing cases supported).
+The skills install with `npx skills@1.11.0 add dmae97/adaptorch-skills` for Claude Code, OpenAI Codex, Cursor, GitHub Copilot, and compatible agents. The test gate reads pytest, unittest, Vitest, Jest, `node --test`, Mocha, Bun, Deno and Go without setup, and the JUnit XML of any other runner.
 
 **How do AdaptOrch Skills and AdaptOrch PR Guard GitHub Action work together?**
 Use AdaptOrch Skills locally in your coding agent for task planning, test verification, claim auditing, and pre-push diff checks; add [dmae97/adaptorch-action](https://github.com/dmae97/adaptorch-action) in CI for automated PR diff sizing, module coupling waves, CI supply-chain hazard alerts, and SARIF 2.1.0 output.

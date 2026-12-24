@@ -31,6 +31,8 @@ def render(root: Path = ROOT) -> dict[str, str]:
     codex = json.loads((root / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))
     if (plugin["name"], plugin["version"]) != (codex["name"], codex["version"]):
         raise ValueError("Plugin versions differ")
+    version = plugin["version"]
+    installer = json.loads((root / "checks/installer/package.json").read_text(encoding="utf-8"))["dependencies"]["skills"]
     groups = json.loads((root / "skills.sh.json").read_text(encoding="utf-8"))["groupings"]
     available = {d.name for d in (root / "skills").iterdir() if d.is_dir()}
     rows: list[dict[str, str]] = []
@@ -49,7 +51,7 @@ def render(root: Path = ROOT) -> dict[str, str]:
                     "description": fields["description"],
                     "group": group["title"],
                     "documentation": f"{URL}/blob/main/skills/{name}/SKILL.md",
-                    "install": f"npx skills add dmae97/adaptorch-skills --skill {name}",
+                    "install": f"npx skills@{installer} add dmae97/adaptorch-skills --skill {name}",
                     "skill_md_sha256": hashlib.sha256(doc).hexdigest(),
                 }
             )
@@ -74,6 +76,8 @@ def render(root: Path = ROOT) -> dict[str, str]:
         "",
         f"- [Install and test]({URL}#reproduce-it): A skipped test can hide a one-cent error.",
         f"- [한국어]({URL}/blob/main/README.ko.md): 설치, 재현 예제와 권한.",
+        f"- [Test gate]({URL}/blob/main/docs/test-gate.md): Find tests that a change hid, rewrote or never ran, and new tests that show nothing.",
+        f"- [Stop hook]({URL}/blob/main/docs/stop-hook.md): Send Claude Code back when a test went missing.",
         f"- [Local unittest adapter]({URL}/blob/main/docs/check-run.md): Requires a trusted Git checkout.",
         f"- [Evidence contract]({URL}/blob/main/docs/evidence.md): Classify supplied observations.",
         f"- [JUnit XML adapter]({URL}/blob/main/docs/junit-evidence.md): Verify pytest, vitest, jest, Go, or Cargo JUnit reports.",
@@ -85,8 +89,11 @@ def render(root: Path = ROOT) -> dict[str, str]:
         "",
         "## Install and ecosystem",
         "",
-        "- Install all skills: `npx skills add dmae97/adaptorch-skills`",
-        "- Install one skill: `npx skills add dmae97/adaptorch-skills --skill adaptorch-verify`",
+        f"- Install all skills: `npx skills@{installer} add dmae97/adaptorch-skills`",
+        f"- Install one skill: `npx skills@{installer} add dmae97/adaptorch-skills --skill adaptorch-verify`",
+        "- Install as a Claude Code plugin: `/plugin install adaptorch-skills --marketplace dmae97/adaptorch-skills`",
+        f"- Try the test gate without installing: `uvx --from git+https://github.com/dmae97/adaptorch-skills@v{version} adaptorch-gate --demo`",
+        "- Bundled with adaptorch-verify: `scripts/test_gate.py --base origin/main -- <test command>` runs the tests on the change, again with the test files of the base, and the new tests on the old code (exit 0 pass, 1 fail, 2 hold or review, 3 could not start)",
         "- Offline Python 3.10+ stdlib tools: `tools/check_run.py`, `tools/junit_evidence.py`, `tools/evidence.py`, `tools/pr_guard.py`, `tools/plan.py`, `tools/synthesize.py` (exit 0 pass, 1 fail/blocked, 2 inconclusive/invalid)",
         "- Companion GitHub Action: [dmae97/adaptorch-action](https://github.com/dmae97/adaptorch-action)",
         "- Companion MCP server & CLI: [dmae97/Adaptorch-MCP](https://github.com/dmae97/Adaptorch-MCP)",

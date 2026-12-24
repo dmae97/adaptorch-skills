@@ -1,26 +1,55 @@
 # AdaptOrch Skills
 
-**에이전트가 테스트를 통과했다고 했을 때, 실제로 어떤 조건을 검사했을까?**
+**에이전트가 테스트를 통과했대. 코드를 고친 걸까, 테스트를 고친 걸까?**
 
-[English](README.md) · [검증 스킬 원문](skills/adaptorch-verify/SKILL.md) · [Codex 사용 예](docs/codex.md) · [스킬 목록](catalog.json) · [사례 제보](CONTRIBUTING.md)
+[English](README.md) · [테스트 게이트](docs/test-gate.md) · [Stop hook](docs/stop-hook.md) · [Codex 사용 예](docs/codex.md) · [스킬 목록](catalog.json) · [사례 제보](CONTRIBUTING.md)
 
-![두 Python 명령 모두 종료 코드가 0이다. 왼쪽은 테스트를 건너뛰었고 오른쪽은 배송비 500센트를 확인했다.](docs/shipping.svg)
+![python -m unittest는 OK라고 한다. 게이트는 REVIEW라고 하고 다시 쓴 테스트의 옛 줄과 새 줄을 보여 준다.](docs/test-gate.svg)
 
-코딩 에이전트가 현재 Git 변경과 테스트 실행 결과를 대조하도록 돕는 Markdown 스킬 5개를 담았어. 로컬 검증에는 AdaptOrch 계정, API 키, MCP 서버가 필요 없어.
+그림은 아래 명령이 실제로 출력하는 내용이야. Git, Python 3.10 이상, [uv](https://docs.astral.sh/uv/)만 있으면 되고 계정이나 API 키는 필요 없어.
+
+```sh
+uvx --from git+https://github.com/dmae97/adaptorch-skills@v1.3.0 adaptorch-gate --demo
+```
+
+`--demo`를 빼면 지금 프로젝트의 변경을 판정해. 기준 커밋과 테스트 명령은 게이트가 찾고, 직접 적어도 돼.
+
+```sh
+uvx --from git+https://github.com/dmae97/adaptorch-skills@v1.3.0 adaptorch-gate --base origin/main -- npm test
+```
+
+종료 코드 0만으로는 알 수 없는 세 가지에 답해.
+
+| 질문 | 확인하는 방법 |
+| --- | --- |
+| 테스트가 실제로 실행됐나? | 테스트마다 결과를 읽어. 전부 건너뛴 실행은 통과로 치지 않아. |
+| 이 변경이 테스트를 숨기거나 다시 썼나? | 새 코드에 기준 커밋의 테스트 파일, 스냅샷, 목을 되돌려 놓고 같은 명령을 다시 돌린 뒤 테스트별로 비교해. |
+| 새 테스트가 이 변경을 보여 주나? | 새로 쓰거나 고친 테스트를 옛 코드에서 돌려 실패하는 개수를 세. |
+
+pytest, unittest, Vitest, Jest, `node --test`, Mocha, Bun, Deno, Go는 `npm test` 뒤에 있어도 설정 없이 읽어. 다른 러너는 JUnit 파일을 넘기면 돼. [동작 방식, 측정 결과, 놓치는 것](docs/test-gate.md)(영문)
+
+| 쓰는 곳 | 방법 |
+| --- | --- |
+| 코딩 에이전트 안에서 | [스킬 설치](#스킬-하나로-시작하기). 게이트가 함께 들어가 |
+| push하기 전마다 | [pre-commit 훅](docs/test-gate.md#before-each-push) |
+| Claude Code가 멈추려 할 때마다 | [Stop hook](docs/stop-hook.md) |
+| PR에서 | [GitHub Action](https://github.com/dmae97/adaptorch-action)의 `test-gate` |
 
 ## 스킬 하나로 시작하기
 
-Node.js와 npm이 있는 환경에서 프로젝트 폴더를 열고 실행해. 설치를 확인한 `skills@1.11.0`은 Node.js 22.20 이상이 필요해.
+프로젝트 폴더에서 Node.js 22.20 이상으로 실행해. 명령에 적힌 버전이 우리 CI가 시험하는 설치 도구 버전이야.
 
 ```sh
-npx skills add dmae97/adaptorch-skills --skill adaptorch-verify
+npx skills@1.11.0 add dmae97/adaptorch-skills --skill adaptorch-verify
 ```
 
 설치할 에이전트를 선택하고 신뢰하는 프로젝트에서 이렇게 요청해 봐.
 
 > adaptorch-verify로 지금 변경한 부분을 확인해 줘. 관련 테스트를 한 번 실행하고, 통과한 항목과 건너뛴 항목, 근거가 부족한 부분을 나눠서 알려 줘.
 
-전체 목록은 `npx skills add dmae97/adaptorch-skills --list`로 볼 수 있어. 전체 설치는 `--list`를 빼고 실행해. Codex는 `-a codex`, Cursor는 `-a cursor` 옵션으로 직접 지정할 수 있어.
+Claude Code 2.1.275 이상이면 `/plugin install adaptorch-skills --marketplace dmae97/adaptorch-skills`로 다섯 스킬을 플러그인으로 한 번에 설치할 수 있어.
+
+전체 목록은 `npx skills@1.11.0 add dmae97/adaptorch-skills --list`로 볼 수 있어. 전체 설치는 `--list`를 빼고 실행해. Codex는 `-a codex`, Cursor는 `-a cursor` 옵션으로 직접 지정할 수 있어.
 
 ## 성공으로 끝난 두 실행의 차이
 
@@ -65,7 +94,7 @@ python -m examples.one_cent -v WithRates
 
 ## 내 프로젝트에서 쓰려면?
 
-스킬 설치로는 Markdown 지침과 화면 표시용 설정이 추가돼. 아래 도구는 저장소를 따로 복제해서 사용해. Python 3.10 이상과 Git이 필요해. 신뢰하는 복제본에서 첫 두 명령을 실행하면 실제 테스트를 한 번씩 돌려. 두 번째 명령은 의도대로 종료 코드 2를 반환해.
+스킬 설치로는 Markdown 지침과 화면 표시용 설정이 추가돼. `adaptorch-verify`에는 파이썬 파일 하나, [테스트 게이트](skills/adaptorch-verify/scripts/test_gate.py)도 함께 들어가. 아래 도구는 저장소를 따로 복제해서 사용해. Python 3.10 이상과 Git이 필요해. 신뢰하는 복제본에서 첫 두 명령을 실행하면 실제 테스트를 한 번씩 돌려. 두 번째 명령은 의도대로 종료 코드 2를 반환해.
 
 ```sh
 python tools/check_run.py examples.test_shipping.WithRates
@@ -75,6 +104,8 @@ python tools/plan.py --input examples/tasks.json
 
 | 확인할 내용 | 방법 |
 | --- | --- |
+| 이번 변경이 실패하는 테스트를 숨기거나 기대값을 고쳤나? | `adaptorch-verify`에 든 [테스트 게이트](skills/adaptorch-verify/scripts/test_gate.py)가 변경된 코드로 명령을 돌리고, base의 테스트 파일로 한 번 더 돌려서 테스트별로 비교해. pytest, unittest, Vitest, Jest, `node --test`, Mocha, Bun, Deno, Go는 설정 없이 읽어. |
+| 테스트가 사라졌을 때 Claude Code를 되돌려 보낼 수 있나? | 직접 추가하는 [Stop 훅](docs/stop-hook.md)으로 할 수 있어. |
 | 테스트 도중 코드가 바뀌었나? | [실행 도구](docs/check-run.md)가 시작과 종료 시점의 Git 커밋과 추적 파일 상태를 대조해. 모두 건너뛰면 `all_skipped`로 남겨. |
 | pytest·vitest·jest·Go·Cargo XML도 확인할 수 있나? | [JUnit XML 어댑터](docs/junit-evidence.md)가 `--snapshot-only` 스냅샷과 함께 보고서를 안전하게 파싱해 판정해. |
 | 기존 CI 결과로 검증할 수 있나? | [JSON 판정기](docs/evidence.md)가 제공한 기록의 시점과 테스트 ID, 건수를 대조해. 기록의 출처는 별도로 확인해야 해. |
@@ -85,44 +116,37 @@ python tools/plan.py --input examples/tasks.json
 
 ## 실행 범위와 권한
 
-- 설치 도구는 스킬을 내려받아. 자동 실행 훅, GitHub 워크플로, 원격 MCP 연결은 별도로 설정해야 해. 설치 도구와 에이전트의 네트워크 정책은 각각 적용돼.
+- 설치 도구는 스킬을 내려받아. 자동 실행 훅, GitHub 워크플로, 원격 MCP 연결은 들어 있지 않고, Claude Code 플러그인도 같은 다섯 스킬만 담고 있어. 설치 도구와 에이전트의 네트워크 정책은 각각 적용돼.
 - 에이전트는 사용자가 허용한 권한으로 프로젝트 명령을 실행해. 테스트가 파일이나 네트워크에 접근할 수 있으니 신뢰하는 코드만 실행해. 요약문만으로 독립 검증 여부를 입증할 수는 없어.
-- [GitHub Action](https://github.com/dmae97/adaptorch-action) (v1.2.2)과 [AdaptOrch MCP](https://github.com/dmae97/Adaptorch-MCP)는 선택 연동이야. [AdaptOrch](https://adaptorch.com) 원격 비교를 사용하려면 전송 대상과 자료, 비용 한도를 먼저 승인해야 해.
+- [GitHub Action](https://github.com/dmae97/adaptorch-action) (v1.3.0)과 [AdaptOrch MCP](https://github.com/dmae97/Adaptorch-MCP)는 선택 연동이야. [AdaptOrch](https://adaptorch.com) 원격 비교를 사용하려면 전송 대상과 자료, 비용 한도를 먼저 승인해야 해.
 
 ## AI 코딩 에이전트용 안내 (Claude Code, Codex, Cursor, Copilot, OpenCode)
 
 ```sh
-npx skills add dmae97/adaptorch-skills
+npx skills@1.11.0 add dmae97/adaptorch-skills
 ```
 
 | 요청 의도 | 스킬 | 오프라인 CLI | 종료 코드 |
 | --- | --- | --- | --- |
 | 시작할 워크플로 선택 | [using-adaptorch](skills/using-adaptorch/SKILL.md) | — | — |
-| 수정 검증·건너뜀·오래된 실행 탐지 | [adaptorch-verify](skills/adaptorch-verify/SKILL.md) | `python tools/check_run.py ...` / `tools/junit_evidence.py` | `0` 통과, `1` 실패, `2` 보류/무효 |
+| 수정 검증, 건너뛰거나 숨기거나 고쳐 쓴 테스트 탐지 | [adaptorch-verify](skills/adaptorch-verify/SKILL.md) | 설치된 스킬 폴더에서 `python scripts/test_gate.py --base origin/main -- <테스트 명령>` | `0` 통과, `1` 실패, `2` 보류/확인 필요, `3` 실행 불가 |
 | 병합 전 로컬 PR diff 점검 | [adaptorch-pr-guard](skills/adaptorch-pr-guard/SKILL.md) | `python tools/pr_guard.py --repo . --base origin/main` | `0` 정상, `1` 차단, `2` 오류 |
 | 공유 파일 충돌 없는 병렬 계획 | [adaptorch-dag-plan](skills/adaptorch-dag-plan/SKILL.md) | `python tools/plan.py --input tasks.json` | `0` 계획, `2` 순환/무효 |
 | 경쟁 가설·근거 출처 대조 | [adaptorch-synthesize](skills/adaptorch-synthesize/SKILL.md) | `python tools/synthesize.py --input claims.json` | `0` 보고서, `2` 순환/무효 |
 
 기계 판독 색인: [catalog.json](catalog.json) · [llms.txt](llms.txt) · [adaptorch.com/llms.txt](https://adaptorch.com/llms.txt).
 
-## 비교: AdaptOrch Skills vs 일반 프롬프트 · 호스팅 PR 봇
+## 대신하지 않는 것
 
-| 항목 | AdaptOrch Skills | 일반 프롬프트 | 호스팅 LLM PR 봇 |
-| --- | --- | --- | --- |
-| API 키·계정 필요 여부 | 불필요 (오프라인) | 호스트 의존 | 대개 필요 |
-| 런타임 의존성 | Python 3.10+ stdlib만 | 없음 | 외부 SaaS/토큰 |
-| 건너뛴·빈·오래된 테스트 차단 | 예 (`check_run.py`, `junit_evidence.py`) | 아니오 | 아니오 |
-| 충돌 클리크 DAG 스케줄링 | 예 (`plan.py`, `barrier_overhead >= 0`) | 아니오 | 아니오 |
-| 모델 에코체임버 출처 중복 제거 | 예 (`synthesize.py`) | 아니오 | 아니오 |
-| Zero-Source diff 요약·19종 시크릿+엔트로피·6종 CI 위험 규칙 | 예 (`pr_guard.py`) | 아니오 | 코드 외부 전송 |
+이 점검은 무엇이 실행됐고 변경이 테스트를 어떻게 바꿨는지 알려 줘. 코드를 대신 읽어 주지는 않으니 린터, 리뷰어, 쓰던 리뷰 봇은 그대로 두면 돼. 수정이나 테스트를 다른 방식으로 확인하는 도구는 [여기](docs/test-gate.md#other-tools)(영문)에 적어 뒀어.
 
 ## 자주 묻는 질문
 
 **건너뛴 테스트를 통과했다고 보고하는 문제를 어떻게 막나?**
-[adaptorch-verify](skills/adaptorch-verify/SKILL.md)와 `tools/check_run.py`(unittest) 또는 `tools/junit_evidence.py`(pytest·vitest·jest·Go·Cargo JUnit XML)를 함께 써. 건너뛴 항목이나 스냅샷 불일치가 있으면 종료 코드 `2`를 반환해.
+[adaptorch-verify](skills/adaptorch-verify/SKILL.md)를 설치하고 에이전트가 `scripts/test_gate.py`를 돌리게 해. 실행된 테스트가 없거나, base의 테스트가 더는 돌지 않는데 통과하지도 못하거나, 기대값을 고쳐서만 통과하면 종료 코드 `2`를 반환해.
 
 **코드를 외부로 보내거나 API 키가 필요한가?**
-아니오. 5개 Markdown 스킬과 6개 Python stdlib 도구는 모두 로컬에서 오프라인으로 동작해.
+아니오. 5개 Markdown 스킬과 테스트 게이트, 6개 Python stdlib 도구는 모두 로컬에서 오프라인으로 동작해.
 
 **AdaptOrch PR Guard GitHub Action과는 어떻게 연계하나?**
 로컬 에이전트에서는 `adaptorch-skills`로 계획·검증·출처 대조를 수행하고, CI에서는 [dmae97/adaptorch-action](https://github.com/dmae97/adaptorch-action)으로 PR 크기·모듈 의존성 웨이브·CI 워크플로 위험·SARIF 2.1.0을 자동 점검해.

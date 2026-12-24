@@ -14,6 +14,8 @@
 
 - [Install and test](https://github.com/dmae97/adaptorch-skills#reproduce-it): A skipped test can hide a one-cent error.
 - [한국어](https://github.com/dmae97/adaptorch-skills/blob/main/README.ko.md): 설치, 재현 예제와 권한.
+- [Test gate](https://github.com/dmae97/adaptorch-skills/blob/main/docs/test-gate.md): Find tests that a change hid, rewrote or never ran, and new tests that show nothing.
+- [Stop hook](https://github.com/dmae97/adaptorch-skills/blob/main/docs/stop-hook.md): Send Claude Code back when a test went missing.
 - [Local unittest adapter](https://github.com/dmae97/adaptorch-skills/blob/main/docs/check-run.md): Requires a trusted Git checkout.
 - [Evidence contract](https://github.com/dmae97/adaptorch-skills/blob/main/docs/evidence.md): Classify supplied observations.
 - [JUnit XML adapter](https://github.com/dmae97/adaptorch-skills/blob/main/docs/junit-evidence.md): Verify pytest, vitest, jest, Go, or Cargo JUnit reports.
@@ -25,8 +27,11 @@
 
 ## Install and ecosystem
 
-- Install all skills: `npx skills add dmae97/adaptorch-skills`
-- Install one skill: `npx skills add dmae97/adaptorch-skills --skill adaptorch-verify`
+- Install all skills: `npx skills@1.11.0 add dmae97/adaptorch-skills`
+- Install one skill: `npx skills@1.11.0 add dmae97/adaptorch-skills --skill adaptorch-verify`
+- Install as a Claude Code plugin: `/plugin install adaptorch-skills --marketplace dmae97/adaptorch-skills`
+- Try the test gate without installing: `uvx --from git+https://github.com/dmae97/adaptorch-skills@v1.3.0 adaptorch-gate --demo`
+- Bundled with adaptorch-verify: `scripts/test_gate.py --base origin/main -- <test command>` runs the tests on the change, again with the test files of the base, and the new tests on the old code (exit 0 pass, 1 fail, 2 hold or review, 3 could not start)
 - Offline Python 3.10+ stdlib tools: `tools/check_run.py`, `tools/junit_evidence.py`, `tools/evidence.py`, `tools/pr_guard.py`, `tools/plan.py`, `tools/synthesize.py` (exit 0 pass, 1 fail/blocked, 2 inconclusive/invalid)
 - Companion GitHub Action: [dmae97/adaptorch-action](https://github.com/dmae97/adaptorch-action)
 - Companion MCP server & CLI: [dmae97/Adaptorch-MCP](https://github.com/dmae97/Adaptorch-MCP)

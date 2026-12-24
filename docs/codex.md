@@ -5,7 +5,7 @@ Use this workflow for a patch that touches several files and needs a review befo
 ## Install in a project
 
 ```sh
-npx skills add dmae97/adaptorch-skills -a codex
+npx skills@1.11.0 add dmae97/adaptorch-skills -a codex
 ```
 
 Choose the skills you need. To install only the evidence check, append `--skill adaptorch-verify`. Reopen the agent session if necessary. The [Codex manifest](../.codex-plugin/plugin.json) declares the skills directory. Each skill also has a display name and starter prompt in `agents/openai.yaml`. Neither mechanism configures a remote server.

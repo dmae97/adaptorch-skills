@@ -81,9 +81,20 @@ def main() -> None:
     plugin = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
     version = plugin.get("version")
     require(isinstance(version, str) and _SEMVER_RE.fullmatch(version), "plugin.json version")
-    for path in ["plugin.json", ".codex-plugin/plugin.json"]:
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    require(f'\nversion = "{version}"\n' in pyproject, "pyproject.toml version")
+    market = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
+    require([entry["name"] for entry in market["plugins"]] == [plugin["name"]], "marketplace entry")
+    for path in ["plugin.json", ".codex-plugin/plugin.json", ".claude-plugin/plugin.json"]:
         meta = json.loads((ROOT / path).read_text(encoding="utf-8"))
         require(meta["name"] == "adaptorch-skills" and meta["version"] == version, path)
+
+    # A command in the docs names the release and the installer that were checked, never whatever is newest.
+    installer = json.loads((ROOT / "checks/installer/package.json").read_text(encoding="utf-8"))["dependencies"]["skills"]
+    for doc in [ROOT / "README.md", ROOT / "README.ko.md", *sorted((ROOT / "docs").glob("*.md"))]:
+        text = doc.read_text(encoding="utf-8")
+        require(set(re.findall(r"adaptorch-skills(@v[\d.]*\d|(?= adaptorch-gate))", text)) <= {f"@v{version}"}, f"{doc.name}: release")
+        require(set(re.findall(r"npx (\S+) add", text)) <= {f"skills@{installer}"}, f"{doc.name}: installer")
 
     for path in ["README.md", "README.ko.md"]:
         readme_path = ROOT / path
@@ -99,7 +110,10 @@ def main() -> None:
         check_markdown_links(skill_file, ROOT)
 
     for file in (ROOT / "skills").glob("*/*"):
-        require(file.name in {"SKILL.md", "agents"} and not file.is_symlink(), file)
+        allowed = {"SKILL.md", "agents"} | ({"scripts"} if file.parent.name == "adaptorch-verify" else set())
+        require(file.name in allowed and not file.is_symlink(), file)
+    scripts = [file.name for file in (ROOT / "skills/adaptorch-verify/scripts").iterdir()]
+    require(scripts == ["test_gate.py"], "bundled scripts")
 
     subprocess.run([sys.executable, "checks/boundary.py"], cwd=ROOT, check=True)
     subprocess.run([sys.executable, "checks/catalog.py"], cwd=ROOT, check=True)

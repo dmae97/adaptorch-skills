@@ -1,0 +1,12 @@
+{
+  "name": "adaptorch-skills",
+  "description": "Skills that check what a coding agent claims about its tests",
+  "owner": { "name": "ClassicMate" },
+  "plugins": [
+    {
+      "name": "adaptorch-skills",
+      "source": "./",
+      "description": "Check which tests really ran, and whether a change hid or rewrote one, before a coding agent reports a fix."
+    }
+  ]
+}

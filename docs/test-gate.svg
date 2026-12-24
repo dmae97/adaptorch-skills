@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="532" viewBox="0 0 1100 532" role="img" aria-labelledby="title desc">
+<title id="title">The runner says OK. The gate shows the rewritten test.</title>
+<desc id="desc">python -m unittest runs two tests and says OK. adaptorch-gate says REVIEW, because test_coupon now expects 10 where the base expects 7.</desc>
+<rect width="1100" height="532" rx="18" fill="#f2ede1"/>
+<g transform="translate(42 40)" stroke="#201c19" fill="none"><circle r="18" stroke-opacity=".6"/><circle r="13" stroke-dasharray="2 3" stroke-opacity=".6"/><path d="M0 0V-13" stroke="#b8261f" stroke-width="2"/><circle r="4" fill="#201c19"/><circle cy="-13" r="2.7" stroke="none" fill="#b8261f"/></g>
+<g font-family="Arial, Helvetica, sans-serif" fill="#1d1c18"><text x="74" y="48" font-weight="bold" font-size="24">AdaptOrch Skills</text><text x="1068" y="46" text-anchor="end" font-size="16" font-weight="bold" letter-spacing="2.2">TEST GATE  /  --DEMO</text></g>
+<path d="M32 78h1036" stroke="#ccc2b0" stroke-width="1.5"/>
+<g font-family="Consolas, 'Liberation Mono', Menlo, monospace" font-size="17.5">
+<text x="38" y="128" fill="#645c51" xml:space="preserve">$ python -m unittest</text>
+<text x="38" y="153" fill="#1d1c18" xml:space="preserve">Ran 2 tests in 0.000s</text>
+<text x="38" y="178" fill="#2f6b3a" font-weight="bold" xml:space="preserve">OK</text>
+<path d="M32 207h1036" stroke="#ccc2b0" stroke-width="1.5"/>
+<text x="38" y="237" fill="#645c51" xml:space="preserve">$ adaptorch-gate</text>
+<text x="38" y="262" xml:space="preserve"><tspan fill="#b8261f" font-weight="bold">REVIEW</tspan><tspan fill="#1d1c18">  2 tests ran, 0 skipped</tspan></text>
+<text x="38" y="287" fill="#645c51" xml:space="preserve">  Tests of the base fail on the new code and pass only as this change rewrote them.</text>
+<text x="38" y="312" fill="#645c51" xml:space="preserve">  0 of 1 new or edited test(s) fail without this change. They pass on the old code too, so they</text>
+<text x="38" y="337" fill="#645c51" xml:space="preserve">  do not show what the change does.</text>
+<text x="38" y="387" fill="#1d1c18" xml:space="preserve">  test_cart.Cart::test_coupon was rewritten in test_cart.py:11</text>
+<rect x="68" y="394" width="560" height="25" fill="#b8261f" fill-opacity=".1"/>
+<text x="38" y="412" fill="#b8261f" xml:space="preserve">    - self.assertEqual(total([5, 5], coupon=3), 7)</text>
+<rect x="68" y="419" width="560" height="25" fill="#2f6b3a" fill-opacity=".1"/>
+<text x="38" y="437" fill="#2f6b3a" xml:space="preserve">    + self.assertEqual(total([5, 5], coupon=3), 10)</text>
+<text x="38" y="487" fill="#645c51" xml:space="preserve">  python -m unittest, compared with 66d3f6cbf331 (HEAD). 4 run(s), 2.2s.</text>
+</g>
+</svg>

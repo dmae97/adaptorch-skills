@@ -1,0 +1,8 @@
+- id: adaptorch-gate
+  name: test gate
+  description: Run the tests of the base against the change, and hold a push that hides or rewrites one.
+  entry: adaptorch-gate --format text
+  language: python
+  pass_filenames: false
+  always_run: true
+  stages: [pre-push, manual]

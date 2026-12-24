@@ -24,6 +24,7 @@ def main() -> int:
         "test_synthesize.py",
         "test_boundary.py",
         "test_checks.py",
+        "test_verify_gate.py",
     }
     files = sorted((ROOT / "tests").glob("test_*.py"))
     if not checks.issubset({path.name for path in files}):

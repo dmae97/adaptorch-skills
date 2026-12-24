@@ -8,3 +8,5 @@ __pycache__/
 skills-lock.json
 node_modules/
 .ruff_cache/
+build/
+*.egg-info/

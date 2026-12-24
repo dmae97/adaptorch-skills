@@ -37,9 +37,10 @@ for (const [host, folder, wanted] of [
     assert.deepEqual(readdirSync(base).sort(), wanted)
     for (const name of wanted) {
       const dir = join(base, name)
-      assert.deepEqual(readdirSync(dir).sort(), ['SKILL.md', 'agents'])
+      const script = name === 'adaptorch-verify' ? ['scripts/test_gate.py'] : []
+      assert.deepEqual(readdirSync(dir).sort(), ['SKILL.md', 'agents', ...(script.length ? ['scripts'] : [])])
       assert.deepEqual(readdirSync(join(dir, 'agents')), ['openai.yaml'])
-      for (const path of ['SKILL.md', 'agents/openai.yaml']) {
+      for (const path of ['SKILL.md', 'agents/openai.yaml', ...script]) {
         assert.ok(statSync(join(dir, path)).isFile())
         assert.deepEqual(readFileSync(join(dir, path)), readFileSync(join(root, 'skills', name, path)))
       }

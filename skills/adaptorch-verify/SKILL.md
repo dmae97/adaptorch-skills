@@ -37,34 +37,44 @@ Include the revision and exact command when known. Match the user's language.
 If the user asks for a receipt, use a documented, installed runner only with approval.
 Otherwise provide a written summary. Never invent a receipt, a sandbox or a signature.
 
-## Optional local helper
+## Run the bundled check
 
-For an authorized Python unittest project, a separate, reviewed checkout of
-[AdaptOrch Skills](https://github.com/dmae97/adaptorch-skills) includes
-`tools/check_run.py`. The skills installer does not install Python helpers.
-From the target Git working directory, use the absolute path of the reviewed
-helper with a dotted case name instead of rerunning a test twice.
+`scripts/test_gate.py` lies next to this file. It is one Python file, 3.10 or newer, and
+needs Git but no package or account. After the user approves the test command, run it from
+the project and put that command behind `--`:
 
 ```sh
-python /path/to/adaptorch-skills/tools/check_run.py tests.test_shipping.Shipping.test_rate
+python3 <this skill's folder>/scripts/test_gate.py --base origin/main -- npm test
 ```
 
-Check the JSON verdict. Exit 0 covers only observed tests, 1 indicates a failed
-assertion, and 2 does not support a pass. Check which behavior the assertions
-exercise. If the helper is unavailable, use the project's approved runner directly.
-Never install, upload or execute a downloaded helper automatically.
+Leave out `--base` while the change is not committed. The script then compares with the last
+commit. pytest, unittest, Vitest, Jest, `node --test`, Mocha, `bun test`, `deno test` and
+`go test` need nothing else, also behind `npm test`. Any other runner has to write a JUnit
+file. Name it with `--report`.
 
-For non-unittest runners (`pytest`, `vitest`, `jest`, `go`, `cargo`) that emit JUnit XML,
-capture a Git snapshot before and after the run using `--snapshot-only` and pass the XML
-to `tools/junit_evidence.py`:
+The script runs the command on the files as they are. When tests, snapshots, mocks or test
+settings changed, it runs it again on copies: the new code with the test files of the base,
+and the old code with the new tests. That takes one to five runs of the suite, so ask first
+when the suite is slow. It deletes the copies and prints JSON.
 
-```sh
-python /path/to/adaptorch-skills/tools/check_run.py --snapshot-only > /tmp/before.json
-# Run your approved test command once with JUnit XML output (e.g. pytest --junitxml=report.xml)
-python /path/to/adaptorch-skills/tools/check_run.py --snapshot-only > /tmp/after.json
-python /path/to/adaptorch-skills/tools/junit_evidence.py --junit report.xml --recorded /tmp/before.json --current /tmp/after.json --exit-code $?
-```
+| Exit | `verdict` | What to report |
+| ---: | --- | --- |
+| 0 | `PASS` | How many tests ran and were skipped. Name new tests in `new_but_skipped`, because they never ran. The tests of the base still pass. This does not prove that the change is correct. |
+| 1 | `FAIL` | The command failed, or its report shows a failed test. Name the tests in `failed`. |
+| 2 | `HOLD` | No test ran, or a test of the base no longer runs and no longer passes. Name the tests in `no_longer_run`. |
+| 2 | `REVIEW` | Tests of the base pass only as this change rewrote them. Quote the old and the new line from `edits` and say why each new expectation is right. |
+| 3 | none | The check could not start. Say so and give no verdict. |
 
-See the [JUnit XML adapter guide](https://github.com/dmae97/adaptorch-skills/blob/main/docs/junit-evidence.md)
-for `--requested-id` scoping and XML safety limits.
+A bug fix needs a test that fails without it. `fail_without_change` lists the new and edited
+tests that fail on the old code. If its count is 0, say that no test shows the fix, and offer
+to write one. `null` means that nobody knows.
 
+Take the numbers from the JSON. Never edit, skip or delete a test to get another verdict, and
+never overwrite a snapshot for it. If the script is unavailable, use the project's approved
+runner and record its own exit status, before any other command replaces it.
+
+To run this check each time Claude Code wants to stop, see the
+[Stop hook guide](https://github.com/dmae97/adaptorch-skills/blob/main/docs/stop-hook.md).
+For a check before each push or on pull requests, see the
+[test gate guide](https://github.com/dmae97/adaptorch-skills/blob/main/docs/test-gate.md).
+Set up none of them without approval.
