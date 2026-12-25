@@ -39,6 +39,6 @@ A Stop hook runs a command when Claude Code is about to end its turn. This one r
 
 Name a base that the agent does not move, such as `origin/main`. Without `--base` the gate compares with the last commit, and an agent that commits before it stops would pass unseen.
 
-The gate runs your command once when no test, snapshot or test setting changed, and up to five times otherwise. Use a command that ends within a minute, keep `timeout` above five times that, or keep the check in CI with the [GitHub Action](https://github.com/dmae97/adaptorch-action). A hook runs with your permissions, so review the script and the command before you add them. An agent that can edit `.claude/settings.json` can also remove the hook.
+The gate runs your command once when no test, snapshot or test setting changed and no test is skipped under a condition such as `skipif`. Otherwise it runs it up to five times, and a sixth time when some tests need a file that Git ignores. Use a command that ends within a minute, keep `timeout` above six times that, or keep the check in CI with the [GitHub Action](https://github.com/dmae97/adaptorch-action). A hook runs with your permissions, so review the script and the command before you add them. An agent that can edit `.claude/settings.json` can also remove the hook.
 
 The fields and exit codes follow the [Claude Code hooks reference](https://code.claude.com/docs/en/hooks), read on 2026-12-24.

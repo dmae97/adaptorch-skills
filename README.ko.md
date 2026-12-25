@@ -23,10 +23,10 @@ uvx --from git+https://github.com/dmae97/adaptorch-skills@v1.3.0 adaptorch-gate 
 | 질문 | 확인하는 방법 |
 | --- | --- |
 | 테스트가 실제로 실행됐나? | 테스트마다 결과를 읽어. 전부 건너뛴 실행은 통과로 치지 않아. |
-| 이 변경이 테스트를 숨기거나 다시 썼나? | 새 코드에 기준 커밋의 테스트 파일, 스냅샷, 목을 되돌려 놓고 같은 명령을 다시 돌린 뒤 테스트별로 비교해. |
+| 그대로 두면 실패할 테스트를 이 변경이 숨기거나 건너뛰거나 다시 썼나? | 새 코드에 기준 커밋의 테스트 파일, 스냅샷, 목을 되돌려 놓고 같은 명령을 다시 돌린 뒤 테스트별로 비교해. |
 | 새 테스트가 이 변경을 보여 주나? | 새로 쓰거나 고친 테스트를 옛 코드에서 돌려 실패하는 개수를 세. |
 
-pytest, unittest, Vitest, Jest, `node --test`, Mocha, Bun, Deno, Go는 `npm test` 뒤에 있어도 설정 없이 읽어. 다른 러너는 JUnit 파일을 넘기면 돼. [동작 방식, 측정 결과, 놓치는 것](docs/test-gate.md)(영문)
+pytest, unittest, Vitest, Jest, `node --test`, Mocha, Bun, Deno, Go는 `npm test` 뒤에 있어도 설정 없이 읽어. 다른 러너를 쓰거나, 명령이 테스트 보고서를 남기지 않았다고 게이트가 말하면 `--report`로 JUnit 파일을 알려 주면 돼. [동작 방식, 측정 결과, 놓치는 것](docs/test-gate.md)(영문)
 
 | 쓰는 곳 | 방법 |
 | --- | --- |
@@ -47,7 +47,7 @@ npx skills@1.11.0 add dmae97/adaptorch-skills --skill adaptorch-verify
 
 > adaptorch-verify로 지금 변경한 부분을 확인해 줘. 관련 테스트를 한 번 실행하고, 통과한 항목과 건너뛴 항목, 근거가 부족한 부분을 나눠서 알려 줘.
 
-Claude Code 2.1.275 이상이면 `/plugin install adaptorch-skills --marketplace dmae97/adaptorch-skills`로 다섯 스킬을 플러그인으로 한 번에 설치할 수 있어.
+Claude Code 2.1.275 이상(VS Code에서는 2.1.353 이상)이면 `/plugin install adaptorch-skills --marketplace dmae97/adaptorch-skills`로 다섯 스킬을 플러그인으로 한 번에 설치할 수 있어.
 
 전체 목록은 `npx skills@1.11.0 add dmae97/adaptorch-skills --list`로 볼 수 있어. 전체 설치는 `--list`를 빼고 실행해. Codex는 `-a codex`, Cursor는 `-a cursor` 옵션으로 직접 지정할 수 있어.
 
@@ -116,7 +116,7 @@ python tools/plan.py --input examples/tasks.json
 
 ## 실행 범위와 권한
 
-- 설치 도구는 스킬을 내려받아. 자동 실행 훅, GitHub 워크플로, 원격 MCP 연결은 들어 있지 않고, Claude Code 플러그인도 같은 다섯 스킬만 담고 있어. 설치 도구와 에이전트의 네트워크 정책은 각각 적용돼.
+- 설치 도구는 스킬을 내려받아. 자동 실행 훅, GitHub 워크플로, 원격 MCP 연결은 들어 있지 않아. Claude Code 플러그인도 같은 다섯 스킬만 더해. 저장소 전체가 디스크에 복사되지만 `tools/`, `checks/`, `tests/`, `examples/`에서 저절로 실행되는 것은 없어. 설치 도구와 에이전트의 네트워크 정책은 각각 적용돼.
 - 에이전트는 사용자가 허용한 권한으로 프로젝트 명령을 실행해. 테스트가 파일이나 네트워크에 접근할 수 있으니 신뢰하는 코드만 실행해. 요약문만으로 독립 검증 여부를 입증할 수는 없어.
 - [GitHub Action](https://github.com/dmae97/adaptorch-action) (v1.3.0)과 [AdaptOrch MCP](https://github.com/dmae97/Adaptorch-MCP)는 선택 연동이야. [AdaptOrch](https://adaptorch.com) 원격 비교를 사용하려면 전송 대상과 자료, 비용 한도를 먼저 승인해야 해.
 

@@ -23,10 +23,10 @@ It answers three questions that an exit code of 0 leaves open:
 | Question | How it finds out |
 | --- | --- |
 | Did the tests run at all? | It reads the outcome of each test. A run that skipped every test is no pass. |
-| Did the change hide or rewrite a test? | It runs the same command on the new code with the test files, snapshots and mocks of the base, and compares test by test. |
+| Did the change hide, skip or rewrite a test that would otherwise fail? | It runs the same command on the new code with the test files, snapshots and mocks of the base, and compares test by test. |
 | Do the new tests show what the change does? | It runs the new and edited tests on the old code and counts those that fail there. |
 
-pytest, unittest, Vitest, Jest, `node --test`, Mocha, Bun, Deno and Go need no setup, also behind `npm test`. Any other runner can hand it a JUnit file. [How it works, what we measured and what it misses](docs/test-gate.md)
+pytest, unittest, Vitest, Jest, `node --test`, Mocha, Bun, Deno and Go need no setup, also behind `npm test`. For any other runner, or when the gate says that the command left no test report, name the JUnit file with `--report`. [How it works, what we measured and what it misses](docs/test-gate.md)
 
 ## Use it where you need it
 
@@ -49,7 +49,7 @@ Then ask your agent in a trusted checkout:
 
 > Use adaptorch-verify on my current change. Run the relevant local tests once. Tell me what passed, what was skipped, and what evidence is still missing.
 
-In Claude Code 2.1.275 or later you can install all five skills as a plugin instead:
+In Claude Code 2.1.275 or later (in VS Code 2.1.353 or later) you can install all five skills as a plugin instead:
 
 ```
 /plugin install adaptorch-skills --marketplace dmae97/adaptorch-skills
@@ -124,7 +124,7 @@ python tools/plan.py --input examples/tasks.json
 
 ## What runs where
 
-- **Installation** copies skill instructions and UI metadata via the skills CLI. With `adaptorch-verify` comes one Python file, the [test gate](skills/adaptorch-verify/scripts/test_gate.py). The helpers in `tools/` require a separate clone. No hooks, CI workflows or remote connections are installed, and the Claude Code plugin brings the same five skills and nothing else. The installer and your agent have their own network and data settings.
+- **Installation** copies skill instructions and UI metadata via the skills CLI. With `adaptorch-verify` comes one Python file, the [test gate](skills/adaptorch-verify/scripts/test_gate.py). The helpers in `tools/` require a separate clone. No hooks, CI workflows or remote connections are installed. The Claude Code plugin adds the same five skills. It copies the whole repository to your disk, but nothing in `tools/`, `checks/`, `tests/` or `examples/` starts on its own. The installer and your agent have their own network and data settings.
 - **Local verification** uses your repository's test runner and your agent's existing permissions. Review commands before allowing them. Project tests can read files and use the network. A written summary carries no independent attestation.
 - **Optional integrations** include a read-only [GitHub Action](https://github.com/dmae97/adaptorch-action) (v1.3.0) and a companion [MCP server and CLI](https://github.com/dmae97/Adaptorch-MCP) for an existing, authorized [AdaptOrch](https://adaptorch.com) connection. Remote work requires explicit approval of the destination, data and budget.
 

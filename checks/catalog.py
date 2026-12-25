@@ -91,7 +91,7 @@ def render(root: Path = ROOT) -> dict[str, str]:
         "",
         f"- Install all skills: `npx skills@{installer} add dmae97/adaptorch-skills`",
         f"- Install one skill: `npx skills@{installer} add dmae97/adaptorch-skills --skill adaptorch-verify`",
-        "- Install as a Claude Code plugin: `/plugin install adaptorch-skills --marketplace dmae97/adaptorch-skills`",
+        "- Install as a Claude Code plugin (2.1.275 or later, in VS Code 2.1.353 or later): `/plugin install adaptorch-skills --marketplace dmae97/adaptorch-skills`",
         f"- Try the test gate without installing: `uvx --from git+https://github.com/dmae97/adaptorch-skills@v{version} adaptorch-gate --demo`",
         "- Bundled with adaptorch-verify: `scripts/test_gate.py --base origin/main -- <test command>` runs the tests on the change, again with the test files of the base, and the new tests on the old code (exit 0 pass, 1 fail, 2 hold or review, 3 could not start)",
         "- Offline Python 3.10+ stdlib tools: `tools/check_run.py`, `tools/junit_evidence.py`, `tools/evidence.py`, `tools/pr_guard.py`, `tools/plan.py`, `tools/synthesize.py` (exit 0 pass, 1 fail/blocked, 2 inconclusive/invalid)",

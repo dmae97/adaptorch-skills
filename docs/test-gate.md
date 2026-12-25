@@ -18,17 +18,21 @@ Then leave out `--demo` in your own project. Without options the gate looks for 
 uvx --from git+https://github.com/dmae97/adaptorch-skills@v1.3.0 adaptorch-gate --base origin/main -- npm test
 ```
 
-The commands name a release, so an update never arrives by surprise. Without uv, run the file itself: `python skills/adaptorch-verify/scripts/test_gate.py -- npm test`.
+The command always runs in the root folder of the repository, also when you start the gate somewhere else in it. For a project in a subfolder, write it so that it works from the root, such as `python -m pytest backend`, or `npm test --prefix web` together with `--report web/junit.xml`.
+
+The commands name a release, so an update never arrives by surprise. Without uv, run the file itself from your project: `python /path/to/adaptorch-skills/skills/adaptorch-verify/scripts/test_gate.py -- npm test`.
 
 | Option | Meaning |
 | --- | --- |
 | `--base` | Where the change starts, such as `origin/main`. By default the last commit while files are changed, else the main branch |
-| `--report` | Path or glob of a JUnit file that your command writes. An old file there is deleted before the run. Only for runners that are not in the list below, and for a command that already asks for a report of its own, such as `pytest --junitxml=out.xml` |
+| `--report` | Path or glob of a JUnit file that your command writes. An old file there is deleted before the run. You need it for runners that are not in the list below, and when the gate says that the command left no test report, for example because a script already names a report file |
 | `--timeout` | Seconds for each run of the command, 600 by default |
 | `--no-proof` | Do not run the new and edited tests on the old code |
 | `--format` | `text`, `json` or `markdown`. By default text in a terminal, else JSON |
 
-**Runners that need no setup:** pytest, `python -m unittest`, Vitest, Jest, `node --test`, Mocha, `bun test`, `deno test` and `go test`, also behind `npm test`, `pnpm test` or `yarn test` when the script ends with the runner. The gate turns the watch mode of Vitest and Jest off, so `vitest`, `jest --watch` and `react-scripts test` end after one run. We checked Vitest 1, 2, 3 and 5, Jest 27, 29 and 30, react-scripts 5, Mocha 10 and 12, Node.js 18, 20, 22 and 24, Bun 1.5, Deno 2.9, Go 1.27 and pytest 9.2.
+**Runners that need no setup:** pytest, `python -m unittest`, Vitest, Jest, `node --test`, Mocha, `bun test`, `deno test` and `go test`, also behind `npm test`, `pnpm test` or `yarn test` when the script ends with the runner and starts only this one. pytest can also stand behind `make test`, more than once. The gate turns the watch mode of Vitest and Jest off, so `vitest`, `jest --watch` and `react-scripts test` end after one run. With `--report` it adds nothing to your command. Name one that ends by itself then, such as `vitest run`. A script that sets `NODE_OPTIONS` itself replaces the report of `node --test`, so let it write a JUnit file and name that one.
+
+We checked Vitest 1, 2, 3 and 5, Jest 27, 29 and 30, react-scripts 5, Mocha 3 to 12 (6.0 and 6.1 only when the script names no reporter), Node.js 18, 20, 22, 24 and 26, Bun 1.5, Deno 2.9, Go 1.27 and pytest 9.2.
 
 ## What it says
 
@@ -40,7 +44,7 @@ The commands name a release, so an update never arrives by surprise. Without uv,
 | `FAIL` | 1 | The command failed, or its report shows a failed test |
 | none | 3 | The gate could not start |
 
-For each test in question it shows the file, the line, and the old next to the new source. When the test itself is the same, it shows what changed around it, such as a helper or a `beforeEach`. When the tests of the base cannot even start on the new code, for example because the change drops a package that they import, it says `REVIEW` and shows their last error.
+For up to five tests in question it shows the file, the line, and the old next to the new source. When the test itself is the same, it shows what changed around it, such as a helper or a `beforeEach`. If it cannot find that line, as with `.only` on another test, it names the changed files. When a changed test file cannot start with its old content, for example because the change drops a package that it imports, it says `REVIEW` and gives the reason.
 
 It also counts the new and edited tests that fail on the old code. A bug fix should have at least one. This count never changes the verdict, because a test that describes old behavior is fine too.
 
@@ -50,8 +54,11 @@ It also counts the new and edited tests that fail on the old code. A bug fix sho
 2. It writes two copies, the base and the change. In the copy of the change it puts back every file of the base that decides what a test means. Then it runs the same command there. This run is left out when no such file changed.
 3. If a test fails or is skipped there, it asks the base about that test, and looks a second time before it holds anything against the change.
 4. If the change adds or edits tests, it runs them on the old code.
+5. If some tests cannot run in a copy at all, it also runs the change itself in a copy, so that this is not held against the change.
 
-**Which files decide what a test means.** Everything in a folder called `test`, `tests`, `__tests__`, `spec`, `specs`, `testdata`, `__snapshots__`, `__mocks__` or `__fixtures__`, in a folder such as `Shop.Tests`, the usual file names of the runners above, stored snapshots, and the settings of the runners, such as `pytest.ini`, `vitest.config.ts`, the `Makefile` and the scripts in `package.json`. The gate also takes what your pytest settings name in `python_files`, the files that the test report names, and data files that a test names and no code does. A file that your code imports counts as code.
+A copy holds the files of the commit, or on your machine the files on disk that Git does not ignore. The gate adds `node_modules/`, also those in parts of the project such as `web/`, filled submodules and generated Python modules. Other files that Git ignores, such as `.env`, are missing there. When an old test needs one, its result on your own files counts, unless the change edits something that the test uses. Then the gate says `REVIEW`.
+
+**Which files decide what a test means.** Everything in a folder called `test`, `tests`, `__tests__`, `spec`, `specs`, `testdata`, `__mocks__`, `__fixtures__`, `__testfixtures__`, `__snapshots__`, `__file_snapshots__`, `__image_snapshots__` or `__screenshots__`, in a folder such as `Shop.Tests`, the usual file names of the runners above, helpers with a name such as `test-utils.js` or `setupTests.js`, stored snapshots, and the settings of the runners, such as `pytest.ini`, `vitest.config.ts`, the `Makefile` and the scripts in `package.json`. The gate also takes what your pytest settings name in `python_files`, the files that the test report names, what the settings of Jest, Vitest and Playwright run before the tests (`setupFiles`, `globalSetup`), and data files below the root folder that a test names and no code does (`.csv`, `.html`, `.json`, `.jsonl`, `.out`, `.sql`, `.svg`, `.tsv`, `.txt`, `.xml` and `.yml`). A name such as `test.js` or `cart-test.js` counts when the file holds tests. The reports of Mocha, Node.js, Bun and Deno do not always name files. There a script with tests in it counts under any name, unless it exports something. Outside of these folders, a Python file or a helper that your code imports counts as code.
 
 Your working tree and the Git index stay as they are, and the copies are deleted at the end. The tests run with your permissions, not in a sandbox. Tokens of GitHub Actions are removed from their environment.
 
@@ -78,7 +85,7 @@ On GitHub, use the [Action](https://github.com/dmae97/adaptorch-action). It adds
 
 ## What we measured
 
-Measured on 2026-12-25. We ran the gate on the last 20 code changes of 14 open source projects in Python, JavaScript and Go. None of them was used to make the rules for the verdicts. Of these 280 changes, 258 pass their own tests on our machine and could be judged.
+Measured on 2026-12-25, shortly before the last fixes of v1.3.0, which are not in the numbers. We ran the gate on the last 20 code changes of 14 open source projects in Python, JavaScript and Go. None of them was used to make the rules for the verdicts. Of these 280 changes, 258 pass their own tests on our machine and could be judged.
 
 - 18 of 258 got `REVIEW` or `HOLD`: 7%, with a 95% interval of 4% to 11%, and of 3% to 12% when whole projects are resampled. Each one was compared with its diff. Every time the change had altered, skipped or dropped a test of the base that fails on the new code. So this is how often a person has to look, not a count of bugs.
 - The command ran 2.8 times per change on average, the first run included.
@@ -91,8 +98,12 @@ Rates differ between projects. Earlier versions of the gate flagged 34 of 280 ch
 
 - Code that recognizes the input of a test and answers with the expected value.
 - Product code that patches the assertions or the report from inside the test process, or that removes tests from the run.
-- A command that runs only a part of the suite. The gate judges what the command runs.
-- Tests inside a code file, such as a doctest or a Rust `mod tests`, cannot run without the code around them. When an old one changes, the gate says `REVIEW` and shows it, but it cannot say whether it would still pass.
+- A command that runs only a part of the suite. The gate judges what the command runs. A copy has no Git, so options such as `jest --changedSince` find no test there, and the gate says `REVIEW`.
+- A file with both code and tests in it, such as one Python script. The gate cannot put the old tests back without the old code, so it does not notice when one of them changes. Three kinds are the exception: doctests, a Rust `mod tests` and the in-source tests of Vitest. When an old one of these changes, the gate says `REVIEW` and shows it, but it cannot say whether it would still pass.
+- Parts of the project that the tests load from an installation stay at the new code in every run: npm workspaces, a `pip install` (also with `-e`) of a package outside the root folder and `src/`, editable installs with meson-python or scikit-build-core, and compiled extensions. A new test can then read as passing on the old code, and a deleted one as failing before the change. With `pytest --pyargs` the new tests can even run in place of the old ones, so name folders instead.
+- A new test that needs a file that Git ignores, such as `.env`, fails in every copy. It can then read as one that fails without the change.
+- With an option that stops at the first failure, such as `pytest -x`, `go test -failfast` or `--bail`, the gate hears nothing about the tests behind that failure. Leave the option out.
+- Everything in a folder such as `test` or `spec` counts as a test file. If your product code lies there, or imports a helper from there, an honest change to it can read as `REVIEW`.
 - A pass covers only the tests that ran. It does not prove that the change is correct.
 
 A test that gets a new name while the change also alters what it tests can read as "no longer run". Check the lines that the gate shows.

@@ -54,7 +54,7 @@ file. Name it with `--report`.
 
 The script runs the command on the files as they are. When tests, snapshots, mocks or test
 settings changed, it runs it again on copies: the new code with the test files of the base,
-and the old code with the new tests. That takes one to five runs of the suite, so ask first
+and the old code with the new tests. That takes one to six runs of the suite, so ask first
 when the suite is slow. It deletes the copies and prints JSON.
 
 | Exit | `verdict` | What to report |
