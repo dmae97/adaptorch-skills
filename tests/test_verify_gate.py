@@ -121,6 +121,16 @@ class BundledGateTests(unittest.TestCase):
         code, result, _ = self.gate(command=("edit.py",))
         self.assertEqual((code, result["verdict"], result["reasons"]), (2, "HOLD", ["CHANGED_WHILE_RUNNING"]))
 
+    def test_the_installed_skill_does_not_pass_for_a_test_of_the_project(self) -> None:
+        self.git("rm", "-q", "tests/test_rate.py")
+        script = GATE.read_text(encoding="utf-8")
+        self.write({f"{folder}/adaptorch-verify/scripts/test_gate.py": script for folder in (".agents/skills", ".claude/skills", "skills")})
+        done = subprocess.run(
+            [sys.executable, "-I", "-B", str(GATE)], cwd=self.repo, capture_output=True, text=True, encoding="utf-8", timeout=60, check=False,
+        )
+        self.assertEqual(done.returncode, 3, done.stdout + done.stderr)
+        self.assertIn("no test command was found", done.stderr)
+
     def test_the_hook_reminds_once_and_ignores_a_clean_tree(self) -> None:
         self.assertEqual(self.gate("--hook", stdin="{}")[0], 0)
         self.write({"tests/test_rate.py": TESTS + "\n\nSKIP = ('test_flat',)\n"})

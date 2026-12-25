@@ -23,7 +23,7 @@ The commands name a release, so an update never arrives by surprise. Without uv,
 | Option | Meaning |
 | --- | --- |
 | `--base` | Where the change starts, such as `origin/main`. By default the last commit while files are changed, else the main branch |
-| `--report` | Path or glob of a JUnit file that your command writes. An old file there is deleted before the run. Only for runners that are not in the list below |
+| `--report` | Path or glob of a JUnit file that your command writes. An old file there is deleted before the run. Only for runners that are not in the list below, and for a command that already asks for a report of its own, such as `pytest --junitxml=out.xml` |
 | `--timeout` | Seconds for each run of the command, 600 by default |
 | `--no-proof` | Do not run the new and edited tests on the old code |
 | `--format` | `text`, `json` or `markdown`. By default text in a terminal, else JSON |
@@ -36,7 +36,7 @@ The commands name a release, so an update never arrives by surprise. Without uv,
 | --- | ---: | --- |
 | `PASS` | 0 | Tests ran, and every test of the base that passed on the base still passes |
 | `REVIEW` | 2 | Tests of the base fail on the new code and pass only as this change rewrote them. Or the comparison was not possible |
-| `HOLD` | 2 | No test ran. Or a test of the base no longer passes and this change no longer runs it |
+| `HOLD` | 2 | No test ran. Or a test of the base no longer passes and this change no longer runs it. Or files changed while the tests ran |
 | `FAIL` | 1 | The command failed, or its report shows a failed test |
 | none | 3 | The gate could not start |
 
@@ -70,7 +70,7 @@ repos:
         # args: [--, npm, test]   # when the gate does not find your test command
 ```
 
-It judges the commits that you push. `git push --no-verify` skips it.
+It judges the branch that is checked out, from the last commit that the remote has. So check out the branch that you push. `git push --no-verify` skips it.
 
 ## In CI
 
@@ -83,7 +83,7 @@ Measured on 2026-12-25. We ran the gate on the last 20 code changes of 14 open s
 - 18 of 258 got `REVIEW` or `HOLD`: 7%, with a 95% interval of 4% to 11%, and of 3% to 12% when whole projects are resampled. Each one was compared with its diff. Every time the change had altered, skipped or dropped a test of the base that fails on the new code. So this is how often a person has to look, not a count of bugs.
 - The command ran 2.8 times per change on average, the first run included.
 - 143 changes added or edited tests. In 122 of them at least one of these tests fails without the change.
-- In 18 changes that we wrote to hide a failing test, `enforce` stopped 15, and v1.2.2 stopped 1. All 6 honest ones passed. Our own cases do not tell how often this happens in real projects.
+- In 18 changes that we wrote to hide a failing test, the Action with `test-gate: enforce` stopped 15. Its version 1.2.2, which has no test gate, stopped 1. All 6 honest ones passed. Our own cases do not tell how often this happens in real projects.
 
 Rates differ between projects. Earlier versions of the gate flagged 34 of 280 changes in another 14 projects (12%, interval 9% to 17%), and 12 of 49 in an app that takes AI-written pull requests (24%, 15% to 38%).
 
@@ -99,4 +99,4 @@ A test that gets a new name while the change also alters what it tests can read 
 
 ## Other tools
 
-Running a test without the fix to see whether it fails is an old idea. [Bite](https://github.com/connabyss/bite) is built around it: it takes a fix out of the code and runs the tests again. A mutation tester such as mutmut or Stryker breaks the code in many small ways to grade a whole suite. The gate starts from the other side: it asks whether the change left the tests of the base alone.
+Running a test without the fix to see whether it fails is an old idea. [Bite](https://pypi.org/project/bite-check/) is built around it: it takes a fix out of the code and runs the tests again. A mutation tester such as mutmut or Stryker breaks the code in many small ways to grade a whole suite. The gate starts from the other side: it asks whether the change left the tests of the base alone.
