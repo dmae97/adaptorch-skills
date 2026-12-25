@@ -39,7 +39,7 @@ We checked Vitest 1, 2, 3 and 5, Jest 27, 29 and 30, react-scripts 5, Mocha 3 to
 | Verdict | Exit | Meaning |
 | --- | ---: | --- |
 | `PASS` | 0 | Tests ran, and every test of the base that passed on the base still passes |
-| `REVIEW` | 2 | Tests of the base fail on the new code and pass only as this change rewrote them. Or the comparison was not possible |
+| `REVIEW` | 2 | Tests of the base fail on the new code and pass only as this change rewrote them. Or the comparison was not possible, for example because the change edits an old test that the command does not run in the copies |
 | `HOLD` | 2 | No test ran. Or a test of the base no longer passes and this change no longer runs it. Or files changed while the tests ran |
 | `FAIL` | 1 | The command failed, or its report shows a failed test |
 | none | 3 | The gate could not start |
@@ -51,12 +51,12 @@ It also counts the new and edited tests that fail on the old code. A bug fix sho
 ## How it works
 
 1. It runs your command on the change and reads the outcome of every test.
-2. It writes two copies, the base and the change. In the copy of the change it puts back every file of the base that decides what a test means. Then it runs the same command there. This run is left out when no such file changed.
-3. If a test fails or is skipped there, it asks the base about that test, and looks a second time before it holds anything against the change.
+2. It writes two copies, the base and the change. In the copy of the change it puts back every file of the base that decides what a test means. Then it runs the same command there. This run is left out when no such file changed. A path into your project, in the command or in an environment variable, leads into the copy. A copy runs without the test files and tests that the command names and the copy does not have.
+3. If a test fails or is skipped there, it asks the base about that test, and looks a second time before it holds anything against the change. A check behind the tests, as in `afterAll`, `tearDownModule` or `TestMain`, counts like a test. Node.js 22 is the exception: it ends well when an `after()` inside a `describe` fails, so nobody hears of it.
 4. If the change adds or edits tests, it runs them on the old code.
 5. If some tests cannot run in a copy at all, it also runs the change itself in a copy, so that this is not held against the change.
 
-A copy holds the files of the commit, or on your machine the files on disk that Git does not ignore. The gate adds `node_modules/`, also those in parts of the project such as `web/`, filled submodules and generated Python modules. Other files that Git ignores, such as `.env`, are missing there. When an old test needs one, its result on your own files counts, unless the change edits something that the test uses. Then the gate says `REVIEW`.
+A copy holds the files of the commit, or on your machine the files on disk that Git does not ignore. The gate adds `node_modules/`, also those in parts of the project such as `web/`, filled submodules and generated Python modules. With `poetry run`, `pipenv run` and `pdm run`, the copies use the environment of your project. When such a command stands inside a Makefile or a script, activate the environment first. Other files that Git ignores, such as `.env`, are missing there. When an old test needs one, its result on your own files counts, unless the change edits something that the test uses. Then the gate says `REVIEW`.
 
 **Which files decide what a test means.** Everything in a folder called `test`, `tests`, `__tests__`, `spec`, `specs`, `testdata`, `__mocks__`, `__fixtures__`, `__testfixtures__`, `__snapshots__`, `__file_snapshots__`, `__image_snapshots__` or `__screenshots__`, in a folder such as `Shop.Tests`, the usual file names of the runners above, helpers with a name such as `test-utils.js` or `setupTests.js`, stored snapshots, and the settings of the runners, such as `pytest.ini`, `vitest.config.ts`, the `Makefile` and the scripts in `package.json`. The gate also takes what your pytest settings name in `python_files`, the files that the test report names, what the settings of Jest, Vitest and Playwright run before the tests (`setupFiles`, `globalSetup`), and data files below the root folder that a test names and no code does (`.csv`, `.html`, `.json`, `.jsonl`, `.out`, `.sql`, `.svg`, `.tsv`, `.txt`, `.xml` and `.yml`). A name such as `test.js` or `cart-test.js` counts when the file holds tests. The reports of Mocha, Node.js, Bun and Deno do not always name files. There a script with tests in it counts under any name, unless it exports something. Outside of these folders, a Python file or a helper that your code imports counts as code.
 
@@ -99,6 +99,8 @@ Rates differ between projects. Earlier versions of the gate flagged 34 of 280 ch
 - Code that recognizes the input of a test and answers with the expected value.
 - Product code that patches the assertions or the report from inside the test process, or that removes tests from the run.
 - A command that runs only a part of the suite. The gate judges what the command runs. A copy has no Git, so options such as `jest --changedSince` find no test there, and the gate says `REVIEW`.
+- A script that holds the full path of your project, as in `cd /app && pytest`. In a copy it still tests your own files. Name the path in the command itself, where the gate sees it. The same goes for a path into your project that leads through a link.
+- A command that also installs, such as a `make test` that starts with `poetry install` or `pip install -e .`. In a copy it would install that copy into your environment. Use a command that only runs the tests.
 - A file with both code and tests in it, such as one Python script. The gate cannot put the old tests back without the old code, so it does not notice when one of them changes. Three kinds are the exception: doctests, a Rust `mod tests` and the in-source tests of Vitest. When an old one of these changes, the gate says `REVIEW` and shows it, but it cannot say whether it would still pass.
 - Parts of the project that the tests load from an installation stay at the new code in every run: npm workspaces, a `pip install` (also with `-e`) of a package outside the root folder and `src/`, editable installs with meson-python or scikit-build-core, and compiled extensions. A new test can then read as passing on the old code, and a deleted one as failing before the change. With `pytest --pyargs` the new tests can even run in place of the old ones, so name folders instead.
 - A new test that needs a file that Git ignores, such as `.env`, fails in every copy. It can then read as one that fails without the change.
