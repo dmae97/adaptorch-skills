@@ -1,0 +1,17 @@
+{
+  "name": "adaptorch-skills",
+  "version": "1.3.0",
+  "description": "Check which tests really ran, and whether a change hid or rewrote one, before a coding agent reports a fix.",
+  "author": {
+    "name": "ClassicMate"
+  },
+  "homepage": "https://github.com/dmae97/adaptorch-skills",
+  "repository": "https://github.com/dmae97/adaptorch-skills",
+  "license": "MIT",
+  "keywords": [
+    "testing",
+    "verification",
+    "code-review",
+    "git"
+  ]
+}
