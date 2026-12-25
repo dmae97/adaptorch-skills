@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import json
 import os
+import py_compile
 import re
 import subprocess
 import sys
@@ -130,6 +131,19 @@ class BundledGateTests(unittest.TestCase):
         )
         self.assertEqual(done.returncode, 3, done.stdout + done.stderr)
         self.assertIn("no test command was found", done.stderr)
+
+    def test_a_compiled_new_test_does_not_run_in_place_of_the_old_one(self) -> None:
+        case = "import unittest\n\nfrom rate import rate\n\n\nclass Rate(unittest.TestCase):\n    def test_flat(self):\n        self.assertEqual(rate(3), 500)\n"
+        self.write({".gitignore": "report.xml\n", "test_rate_unit.py": case})
+        self.commit()
+        self.write({"test_rate_unit.py": case.replace("500", "503")})
+        # Python takes a compiled file for current when size and second fit. This kind it never checks.
+        py_compile.compile(str(self.repo / "test_rate_unit.py"), invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
+        done = subprocess.run(
+            [sys.executable, "-I", "-B", str(GATE), "--", sys.executable, "-m", "unittest"],
+            cwd=self.repo, capture_output=True, text=True, encoding="utf-8", timeout=60, check=False,
+        )
+        self.assertEqual(json.loads(done.stdout or "{}").get("rewritten"), ["test_rate_unit.Rate::test_flat"], done.stdout + done.stderr)
 
     def test_the_hook_reminds_once_and_ignores_a_clean_tree(self) -> None:
         self.assertEqual(self.gate("--hook", stdin="{}")[0], 0)

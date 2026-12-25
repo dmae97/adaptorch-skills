@@ -28,7 +28,7 @@ The commands name a release, so an update never arrives by surprise. Without uv,
 | `--no-proof` | Do not run the new and edited tests on the old code |
 | `--format` | `text`, `json` or `markdown`. By default text in a terminal, else JSON |
 
-**Runners that need no setup:** pytest, `python -m unittest`, Vitest, Jest, `node --test`, Mocha, `bun test`, `deno test` and `go test`, also behind `npm test`, `pnpm test` or `yarn test` when the script ends with the runner. We checked Vitest 1, 3 and 5, Jest 27, 29 and 30, Mocha 10 and 12, Node.js 18, 20, 22 and 24, Bun 1.5, Deno 2.9, Go 1.27 and pytest 9.2.
+**Runners that need no setup:** pytest, `python -m unittest`, Vitest, Jest, `node --test`, Mocha, `bun test`, `deno test` and `go test`, also behind `npm test`, `pnpm test` or `yarn test` when the script ends with the runner. The gate turns the watch mode of Vitest and Jest off, so `vitest`, `jest --watch` and `react-scripts test` end after one run. We checked Vitest 1, 2, 3 and 5, Jest 27, 29 and 30, react-scripts 5, Mocha 10 and 12, Node.js 18, 20, 22 and 24, Bun 1.5, Deno 2.9, Go 1.27 and pytest 9.2.
 
 ## What it says
 
