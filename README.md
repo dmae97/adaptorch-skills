@@ -160,6 +160,9 @@ Install [adaptorch-verify](skills/adaptorch-verify/SKILL.md) and let the agent r
 **Does AdaptOrch Skills send code or require an API key?**
 No. The five Markdown skills, the test gate and the six stdlib Python tools run locally without an AdaptOrch account, API key, or network request.
 
+**Where is the privacy policy, and where can I ask?**
+The skills and the test gate collect nothing. The [privacy policy](https://adaptorch.com/privacy) covers the hosted AdaptOrch service, which is separate. For questions and problems, [open an issue](https://github.com/dmae97/adaptorch-skills/issues).
+
 **Which test runners and coding agents are supported?**
 The skills install with `npx skills@1.11.0 add dmae97/adaptorch-skills` for Claude Code, OpenAI Codex, Cursor, GitHub Copilot, and compatible agents. The test gate reads pytest, unittest, Vitest, Jest, `node --test`, Mocha, Bun, Deno and Go without setup, and the JUnit XML of any other runner.
 

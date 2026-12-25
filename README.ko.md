@@ -148,6 +148,9 @@ npx skills@1.11.0 add dmae97/adaptorch-skills
 **코드를 외부로 보내거나 API 키가 필요한가?**
 아니오. 5개 Markdown 스킬과 테스트 게이트, 6개 Python stdlib 도구는 모두 로컬에서 오프라인으로 동작해.
 
+**개인정보 처리방침과 문의처는?**
+스킬과 테스트 게이트는 아무것도 수집하지 않아. [개인정보 처리방침](https://adaptorch.com/privacy)은 따로 운영하는 AdaptOrch 호스팅 서비스에 적용돼. 질문과 문제는 [이슈](https://github.com/dmae97/adaptorch-skills/issues)에 남겨 줘.
+
 **AdaptOrch PR Guard GitHub Action과는 어떻게 연계하나?**
 로컬 에이전트에서는 `adaptorch-skills`로 계획·검증·출처 대조를 수행하고, CI에서는 [dmae97/adaptorch-action](https://github.com/dmae97/adaptorch-action)으로 PR 크기·모듈 의존성 웨이브·CI 워크플로 위험·SARIF 2.1.0을 자동 점검해.
 
