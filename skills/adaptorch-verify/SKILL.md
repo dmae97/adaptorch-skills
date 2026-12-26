@@ -1,6 +1,7 @@
 ---
 name: adaptorch-verify
 description: Verify a fix against the current Git revision and actual test results. Use for skipped, filtered, empty or stale runs, 테스트 검증 and 수정 확인. Skip test authoring and whole-PR reviews.
+license: MIT. Copyright (c) 2026 ClassicMate. LICENSE.txt has complete terms
 ---
 
 # Verify a completion claim locally

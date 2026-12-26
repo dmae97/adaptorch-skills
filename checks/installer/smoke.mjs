@@ -13,7 +13,7 @@ const contents = path => readFileSync(path, 'utf8')
 for (const {name, description} of catalog.skills) {
   const dir = resolve(root, 'skills', name)
   const front = parse(contents(join(dir, 'SKILL.md')).split('---\n')[1])
-  assert.deepEqual(front, {name, description})
+  assert.deepEqual(front, {name, description, license: 'MIT. Copyright (c) 2026 ClassicMate. LICENSE.txt has complete terms'})
   const card = parse(contents(join(dir, 'agents/openai.yaml'))).interface
   assert.ok(card.display_name && card.short_description.length >= 25 &&
     card.short_description.length <= 64)
@@ -38,9 +38,9 @@ for (const [host, folder, wanted] of [
     for (const name of wanted) {
       const dir = join(base, name)
       const script = name === 'adaptorch-verify' ? ['scripts/test_gate.py'] : []
-      assert.deepEqual(readdirSync(dir).sort(), ['SKILL.md', 'agents', ...(script.length ? ['scripts'] : [])])
+      assert.deepEqual(readdirSync(dir).sort(), ['LICENSE.txt', 'SKILL.md', 'agents', ...(script.length ? ['scripts'] : [])])
       assert.deepEqual(readdirSync(join(dir, 'agents')), ['openai.yaml'])
-      for (const path of ['SKILL.md', 'agents/openai.yaml', ...script]) {
+      for (const path of ['LICENSE.txt', 'SKILL.md', 'agents/openai.yaml', ...script]) {
         assert.ok(statSync(join(dir, path)).isFile())
         assert.deepEqual(readFileSync(join(dir, path)), readFileSync(join(root, 'skills', name, path)))
       }

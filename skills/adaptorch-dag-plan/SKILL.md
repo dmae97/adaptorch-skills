@@ -1,6 +1,7 @@
 ---
 name: adaptorch-dag-plan
 description: Plan parallel tasks, file conflicts, dependency cycles and integration order before assigning agents. Use for migrations and refactors with shared outputs, 작업 분배, 병렬 계획. Skip standalone coding or DAG theory.
+license: MIT. Copyright (c) 2026 ClassicMate. LICENSE.txt has complete terms
 ---
 
 # Plan the work before splitting it

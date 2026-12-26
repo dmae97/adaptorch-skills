@@ -1,6 +1,7 @@
 ---
 name: using-adaptorch
 description: Choose a starting AdaptOrch skill when the user asks which workflow fits or wants a minimal check. Use for 스킬 선택. For a clear verification, PR, planning or comparison request, go directly to that skill.
+license: MIT. Copyright (c) 2026 ClassicMate. LICENSE.txt has complete terms
 ---
 
 # Pick the smallest useful check

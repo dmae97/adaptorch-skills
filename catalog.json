@@ -11,7 +11,7 @@
       "group": "Check a change",
       "documentation": "https://github.com/dmae97/adaptorch-skills/blob/main/skills/adaptorch-verify/SKILL.md",
       "install": "npx skills@1.11.0 add dmae97/adaptorch-skills --skill adaptorch-verify",
-      "skill_md_sha256": "87ee53e6ad8a7385933ffb2d41f0b0b3dbbb4ffc670c362d450db125af3eb7f2"
+      "skill_md_sha256": "4a1ef892c988d7d3855ff782061822c08f5a0550dc30a005a68d3210a1ecbe9c"
     },
     {
       "name": "adaptorch-pr-guard",
@@ -19,7 +19,7 @@
       "group": "Check a change",
       "documentation": "https://github.com/dmae97/adaptorch-skills/blob/main/skills/adaptorch-pr-guard/SKILL.md",
       "install": "npx skills@1.11.0 add dmae97/adaptorch-skills --skill adaptorch-pr-guard",
-      "skill_md_sha256": "74b4e528ebb50452e2e9b5509e90ed9ee4a45696e68357d2f1da89f4122fc89d"
+      "skill_md_sha256": "b408ee721bc30db8ddddb83048a7b4a5bf0acbc840d54155bd74fafe45076e38"
     },
     {
       "name": "using-adaptorch",
@@ -27,7 +27,7 @@
       "group": "Plan the work",
       "documentation": "https://github.com/dmae97/adaptorch-skills/blob/main/skills/using-adaptorch/SKILL.md",
       "install": "npx skills@1.11.0 add dmae97/adaptorch-skills --skill using-adaptorch",
-      "skill_md_sha256": "a971e5357d957bd3dc4deb936af89053c4084d1eb54ca885620e89e701d152bf"
+      "skill_md_sha256": "adaa1c234c418ec632f270a360cdecde40dc2865533bc683cf8602d3fba002dc"
     },
     {
       "name": "adaptorch-dag-plan",
@@ -35,7 +35,7 @@
       "group": "Plan the work",
       "documentation": "https://github.com/dmae97/adaptorch-skills/blob/main/skills/adaptorch-dag-plan/SKILL.md",
       "install": "npx skills@1.11.0 add dmae97/adaptorch-skills --skill adaptorch-dag-plan",
-      "skill_md_sha256": "617aa2d0a3bef5adf8fc5cea789273031441f01ab75983bb878d940f21e1ece3"
+      "skill_md_sha256": "57e22fe0779dc84ac732c19709eed329424b1aa8b57d0a511a1a5db1ab4ed1d6"
     },
     {
       "name": "adaptorch-synthesize",
@@ -43,7 +43,7 @@
       "group": "Compare evidence",
       "documentation": "https://github.com/dmae97/adaptorch-skills/blob/main/skills/adaptorch-synthesize/SKILL.md",
       "install": "npx skills@1.11.0 add dmae97/adaptorch-skills --skill adaptorch-synthesize",
-      "skill_md_sha256": "914aff473d114c2559a1865394681748951e029e7184d7d53793e87fa1af84da"
+      "skill_md_sha256": "14d9a2d5612a57ffde3b8a539929bc9f2bd21c7ac2aad2e6804e909b06c1f033"
     }
   ]
 }
