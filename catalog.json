@@ -3,7 +3,7 @@
   "version": "1.3.0",
   "repository": "https://github.com/dmae97/adaptorch-skills",
   "license": "https://github.com/dmae97/adaptorch-skills/blob/main/LICENSE",
-  "license_spdx": "MIT",
+  "license_spdx": "LicenseRef-ClassicMate-Installation-and-Use",
   "skills": [
     {
       "name": "adaptorch-verify",

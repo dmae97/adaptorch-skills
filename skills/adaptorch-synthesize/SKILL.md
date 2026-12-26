@@ -1,7 +1,7 @@
 ---
 name: adaptorch-synthesize
 description: Compare competing claims or design alternatives against supplied sources. Use for an evidence-based second opinion, 장애 원인 대조 or 설계안 비교. Skip shopping, generic summaries and routine verification.
-license: MIT. Copyright (c) 2026 ClassicMate. LICENSE.txt has complete terms
+license: ClassicMate Installation and Use License. Copyright (c) 2026 ClassicMate. LICENSE.txt has complete terms
 ---
 
 # Compare claims with permission

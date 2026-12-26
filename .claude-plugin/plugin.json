@@ -5,6 +5,6 @@
   "author": { "name": "ClassicMate" },
   "homepage": "https://github.com/dmae97/adaptorch-skills",
   "repository": "https://github.com/dmae97/adaptorch-skills",
-  "license": "MIT",
+  "license": "LicenseRef-ClassicMate-Installation-and-Use",
   "keywords": ["testing", "verification", "code-review", "git"]
 }
