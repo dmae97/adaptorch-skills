@@ -56,6 +56,7 @@ def check_markdown_links(doc_path: Path, root: Path = ROOT) -> None:
 
 def main() -> None:
     names: set[str] = set()
+    terms = (ROOT / "LICENSE").read_bytes()
     for file in sorted((ROOT / "skills").glob("*/SKILL.md")):
         doc = file.read_text(encoding="utf-8")
         fields, body = _FRONTMATTER.parse_skill_frontmatter(doc)
@@ -64,6 +65,10 @@ def main() -> None:
         require(_SKILL_NAME_RE.fullmatch(name), name)
         require(0 < len(fields["description"]) <= 1024, name)
         require(0 < len(body.strip().splitlines()) <= 500, name)
+        # Installers copy one skill folder, and MIT asks every copy to carry its notice.
+        require(fields.get("license") == "MIT. Copyright (c) 2026 ClassicMate. LICENSE.txt has complete terms", f"{name}: license")
+        notice = file.parent / "LICENSE.txt"
+        require(notice.is_file() and notice.read_bytes() == terms, f"{name}: LICENSE.txt")
         card_path = file.parent / "agents" / "openai.yaml"
         require(card_path.is_file(), card_path)
         card = _FRONTMATTER.parse_openai_yaml(card_path.read_text(encoding="utf-8"))
@@ -110,7 +115,7 @@ def main() -> None:
         check_markdown_links(skill_file, ROOT)
 
     for file in (ROOT / "skills").glob("*/*"):
-        allowed = {"SKILL.md", "agents"} | ({"scripts"} if file.parent.name == "adaptorch-verify" else set())
+        allowed = {"SKILL.md", "LICENSE.txt", "agents"} | ({"scripts"} if file.parent.name == "adaptorch-verify" else set())
         require(file.name in allowed and not file.is_symlink(), file)
     scripts = [file.name for file in (ROOT / "skills/adaptorch-verify/scripts").iterdir()]
     require(scripts == ["test_gate.py"], "bundled scripts")
