@@ -21,6 +21,8 @@ _UNSAFE_XML_RE = re.compile(rb"<!(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
 _NON_ID_CHAR_RE = re.compile(r"[^A-Za-z0-9_.:-]+")
 _NON_NEG_INT_RE = re.compile(r"^[0-9]+$")
 _VALID_ID_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}")
+_RETRY_TAGS: frozenset[str] = frozenset({"flakyFailure", "flakyError"})
+_NOT_RUN: frozenset[str] = frozenset({"notrun", "disabled", "skipped", "suppressed"})
 _RUNNERS: frozenset[str] = frozenset({"completed", "timeout", "unavailable", "error"})
 
 
@@ -90,7 +92,8 @@ def _case_status_and_elements(case: ET.Element) -> tuple[str, int, int, int]:
         return "errors", err_elems, fail_elems, skip_elems
     if fail_elems:
         return "failed", err_elems, fail_elems, skip_elems
-    if skip_elems:
+    # GoogleTest and Abseil mark a disabled test only with these attributes.
+    if skip_elems or any(case.attrib.get(key, "").lower() in _NOT_RUN for key in ("status", "result")):
         return "skipped", err_elems, fail_elems, skip_elems
     return "passed", err_elems, fail_elems, skip_elems
 
@@ -107,6 +110,8 @@ def _check_header_counts(
         declared = _parse_non_neg_int(suite.attrib.get(attr))
         if declared is None:
             continue
+        if attr == "skipped":
+            declared += _parse_non_neg_int(suite.attrib.get("disabled")) or 0
         if declared not in {counts[key], elem_counts[key]}:
             raise _InvalidInput("inconsistent_junit")
 
@@ -115,6 +120,7 @@ def _walk_suite(
     root: ET.Element,
     all_case_ids: list[str],
     passed_case_ids: list[str],
+    retried_case_ids: list[str],
 ) -> dict[str, int]:
     def _empty_counts() -> dict[str, int]:
         return {"total": 0, "passed": 0, "failed": 0, "skipped": 0, "errors": 0}
@@ -148,6 +154,8 @@ def _walk_suite(
                     all_case_ids.append(case_id)
                     if status == "passed":
                         passed_case_ids.append(case_id)
+                        if any(_local_tag(part.tag) in _RETRY_TAGS for part in child):
+                            retried_case_ids.append(case_id)
                     totals["total"] += 1
                     totals[status] += 1
                     elem_totals["errors"] += err_n
@@ -179,8 +187,7 @@ def _walk_suite(
     return root_totals
 
 
-def parse_junit(raw: bytes) -> tuple[dict[str, int], list[str], list[str]]:
-    """Safely parse JUnit XML bytes into aggregate counts, all case IDs, and passed case IDs."""
+def _parse(raw: bytes) -> tuple[dict[str, int], list[str], list[str], list[str]]:
     if len(raw) > MAX_XML_BYTES:
         raise _InvalidInput("too_large")
     if _UNSAFE_XML_RE.search(raw):
@@ -194,11 +201,18 @@ def parse_junit(raw: bytes) -> tuple[dict[str, int], list[str], list[str]]:
 
     all_case_ids: list[str] = []
     passed_case_ids: list[str] = []
-    counts = _walk_suite(root, all_case_ids, passed_case_ids)
+    retried_case_ids: list[str] = []
+    counts = _walk_suite(root, all_case_ids, passed_case_ids, retried_case_ids)
     if counts["total"] > MAX_XML_CASES:
         raise _InvalidInput("too_many_cases")
     if counts["total"] != counts["passed"] + counts["failed"] + counts["skipped"] + counts["errors"]:
         raise _InvalidInput("inconsistent_junit")
+    return counts, all_case_ids, passed_case_ids, retried_case_ids
+
+
+def parse_junit(raw: bytes) -> tuple[dict[str, int], list[str], list[str]]:
+    """Safely parse JUnit XML bytes into aggregate counts, all case IDs, and passed case IDs."""
+    counts, all_case_ids, passed_case_ids, _retried = _parse(raw)
     return counts, all_case_ids, passed_case_ids
 
 
@@ -294,7 +308,7 @@ def evaluate_junit(
     """Build an observation from JUnit XML and classify it via tools/evidence.py."""
     if runner not in _RUNNERS:
         raise _InvalidInput("invalid_runner")
-    counts, _all_ids, passed_ids = parse_junit(raw)
+    counts, _all_ids, passed_ids, retried_ids = _parse(raw)
     observation: dict[str, Any] = {
         "recorded": recorded,
         "current": current,
@@ -302,9 +316,15 @@ def evaluate_junit(
         "exit_code": exit_code,
         "counts": counts,
     }
-    if requested_ids is not None:
-        if len(set(passed_ids)) != len(passed_ids):
-            raise _InvalidInput("duplicate_id")
+    if requested_ids is not None and len(set(passed_ids)) != len(passed_ids):
+        raise _InvalidInput("duplicate_id")
+    # A retry is no pass (docs/evidence.md). Outcomes that do not fit the counts go in as null.
+    retried = not (counts["failed"] or counts["errors"]) and bool(
+        set(retried_ids).intersection(retried_ids if requested_ids is None else requested_ids)
+    )
+    if retried:
+        observation["counts"] = None
+    elif requested_ids is not None:
         if len(passed_ids) <= _EVIDENCE.MAX_IDS:
             observation["requested_ids"] = requested_ids
             observation["passed_ids"] = passed_ids
@@ -341,6 +361,8 @@ def evaluate_junit(
         result = _EVIDENCE.classify(observation)
     except _EVIDENCE.Invalid as exc:
         raise _InvalidInput(str(exc)) from None
+    if retried and result["reason"] == "missing_observation":
+        result["reason"] = "retried"
     if include_observation and result["verdict"] != "invalid":
         result["observation"] = observation
     return result
@@ -348,7 +370,12 @@ def evaluate_junit(
 
 def _build_parser() -> _JsonArgParser:
     parser = _JsonArgParser(description=__doc__)
-    parser.add_argument("--junit", required=True, help="JUnit XML file path or - for stdin")
+    parser.add_argument(
+        "--junit",
+        action="append",
+        required=True,
+        help="JUnit XML file path or - for stdin. One report per call",
+    )
     parser.add_argument("--recorded", required=True, help="Snapshot JSON or file path")
     parser.add_argument("--current", required=True, help="Snapshot JSON or file path")
     parser.add_argument("--exit-code", default="0", help="Runner exit code 0..255 or none")
@@ -381,11 +408,14 @@ def main(args: list[str] | None = None) -> int:
     parser = _build_parser()
     try:
         parsed = parser.parse_args(sys.argv[1:] if args is None else args)
-        if parsed.junit == "-":
+        if len(parsed.junit) != 1:
+            raise _InvalidInput("usage")
+        report = parsed.junit[0]
+        if report == "-":
             raw = sys.stdin.buffer.read(MAX_XML_BYTES + 1)
         else:
             try:
-                with Path(parsed.junit).open("rb") as handle:
+                with Path(report).open("rb") as handle:
                     raw = handle.read(MAX_XML_BYTES + 1)
             except OSError:
                 raise _InvalidInput("read_error") from None

@@ -197,3 +197,48 @@ class JUnitEvidenceTests(unittest.TestCase):
             stdin_bytes=mismatch_xml,
         )
         self.assertEqual((code_mm, res_mm["verdict"], res_mm["reason"]), (2, "invalid", "inconsistent_junit"))
+
+    def test_a_pass_that_needed_a_retry_is_not_a_pass(self) -> None:
+        flaky = '<testcase classname="ship" name="retried"><flakyFailure type="test failure">501</flakyFailure></testcase>'
+        flaky_error = flaky.replace("flakyFailure", "flakyError")
+        steady = '<testcase classname="ship" name="steady"/>'
+        broken = '<testcase classname="ship" name="broken"><failure/></testcase>'
+
+        def verdict(cases: str, head: str, code: int = 0, ids: list[str] | None = None) -> tuple[str, str]:
+            result = evaluate_junit(
+                f"<testsuite {head}>{cases}</testsuite>".encode(),
+                recorded=SNAP_A, current=SNAP_A, exit_code=code, requested_ids=ids,
+            )
+            return result["verdict"], result["reason"]
+
+        self.assertEqual(verdict(flaky + steady, 'tests="2" failures="0"'), ("inconclusive", "retried"))
+        self.assertEqual(verdict(flaky_error + steady, 'tests="2" errors="0"'), ("inconclusive", "retried"))
+        self.assertEqual(verdict(flaky + steady, 'tests="2"', ids=["ship.retried"]), ("inconclusive", "retried"))
+        self.assertEqual(verdict(flaky + steady, 'tests="2"', ids=["ship.steady"]), ("pass", "observed_pass"))
+        self.assertEqual(verdict(flaky + broken, 'tests="2" failures="1"', code=100), ("fail", "test_failure"))
+
+    def test_a_case_that_the_runner_marks_as_not_run_is_not_a_pass(self) -> None:
+        # GoogleTest and Abseil list a disabled test without a <skipped> element, and with skipped="0" in the header.
+        for mark in ('status="notrun" result="suppressed"', 'status="notrun"', 'status="Disabled"', 'result="skipped"'):
+            xml = (
+                '<testsuites tests="2" failures="0" disabled="1" skipped="0" errors="0">'
+                '<testsuite name="Ship" tests="2" failures="0" disabled="1" skipped="0" errors="0">'
+                '<testcase classname="Ship" name="rate" status="run" result="completed"/>'
+                f'<testcase classname="Ship" name="DISABLED_rate" {mark}/></testsuite></testsuites>'
+            ).encode()
+            for request, verdict in ((None, "coverage_gap"), (["Ship.DISABLED_rate"], "coverage_gap"), (["Ship.rate"], "observed_pass")):
+                with self.subTest(mark=mark, request=request):
+                    result = evaluate_junit(xml, recorded=SNAP_A, current=SNAP_A, exit_code=0, requested_ids=request)
+                    self.assertEqual((result["reason"], result["counts"]["skipped"]), (verdict, 1))
+
+    def test_a_second_report_gives_no_pass(self) -> None:
+        snap = json.dumps(SNAP_A)
+        xml = b'<testsuite tests="1"><testcase classname="a" name="b"/></testsuite>'
+        common = ("--recorded", snap, "--current", snap, "--junit", "-")
+        for extra, code, verdict, reason in [
+            (("--exit-code", "0"), 0, "pass", "observed_pass"),
+            (("--exit-code", "0", "--junit", "-"), 2, "invalid", "usage"),
+        ]:
+            with self.subTest(extra):
+                exit_code, result = _run_cli(*common, *extra, stdin_bytes=xml)
+                self.assertEqual((exit_code, result["verdict"], result["reason"]), (code, verdict, reason))
