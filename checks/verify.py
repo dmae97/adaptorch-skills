@@ -65,8 +65,8 @@ def main() -> None:
         require(_SKILL_NAME_RE.fullmatch(name), name)
         require(0 < len(fields["description"]) <= 1024, name)
         require(0 < len(body.strip().splitlines()) <= 500, name)
-        # Installers copy one skill folder, and MIT asks every copy to carry its notice.
-        require(fields.get("license") == "MIT. Copyright (c) 2026 ClassicMate. LICENSE.txt has complete terms", f"{name}: license")
+        # Installers copy one skill folder, and ClassicMate Installation and Use License asks every copy to carry its notice.
+        require(fields.get("license") == "ClassicMate Installation and Use License. Copyright (c) 2026 ClassicMate. LICENSE.txt has complete terms", f"{name}: license")
         notice = file.parent / "LICENSE.txt"
         require(notice.is_file() and notice.read_bytes() == terms, f"{name}: LICENSE.txt")
         card_path = file.parent / "agents" / "openai.yaml"

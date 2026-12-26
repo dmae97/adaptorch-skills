@@ -13,7 +13,7 @@ const contents = path => readFileSync(path, 'utf8')
 for (const {name, description} of catalog.skills) {
   const dir = resolve(root, 'skills', name)
   const front = parse(contents(join(dir, 'SKILL.md')).split('---\n')[1])
-  assert.deepEqual(front, {name, description, license: 'MIT. Copyright (c) 2026 ClassicMate. LICENSE.txt has complete terms'})
+  assert.deepEqual(front, {name, description, license: 'ClassicMate Installation and Use License. Copyright (c) 2026 ClassicMate. LICENSE.txt has complete terms'})
   const card = parse(contents(join(dir, 'agents/openai.yaml'))).interface
   assert.ok(card.display_name && card.short_description.length >= 25 &&
     card.short_description.length <= 64)

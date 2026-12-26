@@ -1,7 +1,7 @@
 ---
 name: adaptorch-pr-guard
 description: Review a pull request or base-to-head diff for missing tests, sensitive changes and evidence gaps before merge. Use for PR review or 병합 전 검토. Skip title edits, merging and local test reruns.
-license: MIT. Copyright (c) 2026 ClassicMate. LICENSE.txt has complete terms
+license: ClassicMate Installation and Use License. Copyright (c) 2026 ClassicMate. LICENSE.txt has complete terms
 ---
 
 # Review the exact change
