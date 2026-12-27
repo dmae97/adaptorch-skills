@@ -173,4 +173,7 @@ Use AdaptOrch Skills locally in your coding agent for task planning, test verifi
 
 [Share a minimal example](CONTRIBUTING.md) where a command looked successful but the intended check never ran. A redacted summary and the runner version are enough.
 
-[MIT License](LICENSE) · Copyright (c) 2026 ClassicMate.
+[ClassicMate Installation and Use License](LICENSE) · Copyright (c) 2026 ClassicMate.
+
+<a href="https://www.claudeai.directory/launches/adaptorch-skills" target="_blank" rel="noopener"><img src="https://www.claudeai.directory/badge/adaptorch-skills" alt="adaptorch-skills - Listed on Claude AI Directory" width="220" height="54"/></a>
+

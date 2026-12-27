@@ -1,21 +1,51 @@
-MIT License
+ClassicMate Installation and Use License
 
 Copyright (c) 2026 ClassicMate
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. Grant
+ClassicMate grants you a non-exclusive, non-transferable, revocable license to
+install and use this software, in its unmodified form, for your own work,
+including work for a client, on machines you control.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+2. What you may do
+You may install the software, run it, read its source, and keep unmodified
+copies for your own installation, backup, and recovery.
 
+3. What you may not do
+You may not, without prior written permission from ClassicMate:
+  a. modify the software or create derivative works from it;
+  b. redistribute, publish, mirror, or re-host the software or any part of it,
+     modified or unmodified, whether free of charge or for payment;
+  c. sell, rent, lease, sublicense, or otherwise transfer the software or
+     this license to another person or organisation;
+  d. remove or alter copyright, license, or attribution notices.
+
+4. Contributions
+If you send ClassicMate a patch, suggestion, or other contribution, you grant
+ClassicMate the right to use it in this software and in other ClassicMate
+products, without payment or attribution. Sending a contribution does not
+give you any right in the software beyond this license.
+
+5. Ownership
+ClassicMate retains all rights in the software that this license does not
+grant. This license grants no rights in ClassicMate names or marks.
+
+6. Termination
+This license ends automatically if you break any of its terms. When it ends,
+you must stop using the software and delete every copy you hold.
+
+7. No warranty
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+
+8. Limitation of liability
+IN NO EVENT SHALL CLASSICMATE BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+9. Governing terms
+If a court finds part of this license unenforceable, the rest remains in
+force. This license is the whole agreement between you and ClassicMate for
+this software.

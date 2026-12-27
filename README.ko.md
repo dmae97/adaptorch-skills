@@ -156,4 +156,4 @@ npx skills@1.11.0 add dmae97/adaptorch-skills
 
 비슷한 사례가 있다면 [재현 방법](CONTRIBUTING.md)을 남겨 줘. 고객 코드와 로그 원문은 올리지 말아 줘.
 
-[MIT 라이선스](LICENSE) · Copyright (c) 2026 ClassicMate.
+[ClassicMate Installation and Use License 라이선스](LICENSE) · Copyright (c) 2026 ClassicMate.
