@@ -47,7 +47,13 @@ with `missing_count: 1` (exit 2).
 - Maximum XML size is 2 MiB, maximum nesting depth is 64, and maximum case count is 100,000.
 - `<!DOCTYPE` and `<!ENTITY` declarations are rejected before XML parsing (`unsafe_xml`).
 - XML namespaces (such as `xmlns="..."`) are stripped cleanly to local element tags.
-- Each `<testcase>` is counted once using precedence `error > failure > skipped > passed`.
+- One call reads one report, and the verdict covers only that file. A second `--junit` is refused.
+- Each `<testcase>` is counted once using precedence `error > failure > skipped > passed`. A case
+  whose `status` or `result` says `notrun`, `disabled`, `skipped` or `suppressed` counts as
+  skipped. GoogleTest and Abseil mark a disabled test like this, without a `<skipped>` element.
+- A pass that needed a retry is not a pass. If a case holds `<flakyFailure>` or `<flakyError>`,
+  as `cargo nextest` and Maven Surefire write them, the result is `inconclusive` / `retried`,
+  unless another case failed. With `--requested-id` this applies only to the cases you asked for.
 - Leaf suite headers (`tests`, `failures`, `errors`, `skipped`) must match exact case counts or element counts so truncated or inflated reports fail closed (`inconsistent_junit`).
 - Suites with more than 1,000 passing cases still support `--requested-id` verification (bounded `requested_ids` up to 1,000).
 - Failure messages, stack traces, and source paths are never echoed in JSON output.

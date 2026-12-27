@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import functools
+import gc
 import hashlib
+import inspect
 import json
 import os
 import re
@@ -11,9 +14,11 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+import warnings
 from pathlib import Path
-from types import TracebackType
+from types import CoroutineType, FunctionType, MethodType, TracebackType
 from typing import Any, Literal, cast
 
 SCRIPT = Path(__file__).resolve()
@@ -29,6 +34,7 @@ _OUTCOME_RANK: dict[str, int] = {
     "unexpected_success": 4,
     "error": 5,
 }
+_warnings = cast(Any, warnings)  # for the private names that Result needs
 _ErrInfo = (
     tuple[type[BaseException], BaseException, TracebackType]
     | tuple[None, None, None]
@@ -144,6 +150,23 @@ def _iter_cases(suite: unittest.TestSuite) -> list[unittest.TestCase]:
     return cases
 
 
+def _unstarted(value: object) -> bool:
+    """Tell whether this is a coroutine or generator whose body has not run."""
+    if inspect.iscoroutine(value):
+        return inspect.getcoroutinestate(value) == inspect.CORO_CREATED
+    if inspect.isgenerator(value):
+        return inspect.getgeneratorstate(value) == inspect.GEN_CREATED
+    return inspect.isasyncgen(value)
+
+
+def _from_mock(coroutine: CoroutineType[Any, Any, Any]) -> bool:
+    """A call of an AsyncMock, or of an async function that autospec replaces, has no body to miss."""
+    if coroutine.__qualname__ == "AsyncMockMixin._execute_mock_call":
+        return True
+    frame = coroutine.cr_frame
+    return frame is not None and "_checksig_" in frame.f_globals  # autospec since Python 3.13
+
+
 class Result(unittest.TestResult):
     """Track one highest-severity outcome per leaf test case plus fixture events."""
 
@@ -152,6 +175,89 @@ class Result(unittest.TestResult):
         self.outcomes: dict[int, str] = {}
         self.fixture_errors = 0
         self.fixture_skips = 0
+        self.running: unittest.TestCase | None = None
+        self.early: list[str] = []
+        self.own_method: object = None
+        self.returned: object = None
+        self.awaited = True
+        self.warn_never_awaited = _warnings._warn_unawaited_coroutine
+        self.show_warning = _warnings._showwarnmsg_impl
+        self.show_exception = threading.excepthook
+
+    def watch(self) -> None:
+        """Hook into two things that unittest does not count."""
+        # Python calls this function for each coroutine that it frees before anything awaited it. It is private.
+        # A filter for the warning would be public, but projects and libraries read and change warnings.filters.
+        _warnings._warn_unawaited_coroutine = self.never_awaited
+        threading.excepthook = self.thread_ended
+
+    def startTest(self, test: unittest.TestCase) -> None:
+        """Watch the test method. unittest drops what it returns, so a body behind a coroutine or generator may never run."""
+        name = getattr(test, "_testMethodName", "")
+        method: Any = getattr(test, name, None)
+        self.running = test
+        self.own_method = vars(test).get(name)
+        self.awaited = True
+        if callable(method) and not inspect.iscoroutinefunction(method):
+
+            @functools.wraps(method)
+            def call(*args: Any, **kwargs: Any) -> Any:
+                self._unwatch(test)
+                self.returned = method(*args, **kwargs)
+                return self.returned
+
+            vars(test)[name] = call
+        # Any other object that looks like a coroutine function stays in place. It may run the coroutine itself.
+        elif type(method) in (FunctionType, MethodType):
+            self.awaited = False
+
+            @functools.wraps(method)
+            async def call_async(*args: Any, **kwargs: Any) -> Any:
+                self.awaited = True
+                self._unwatch(test)
+                self.returned = await method(*args, **kwargs)
+                return self.returned
+
+            vars(test)[name] = call_async
+        super().startTest(test)
+        for outcome in self.early:
+            self._record(test, outcome)
+        self.early.clear()
+
+    def _unwatch(self, test: unittest.TestCase) -> None:
+        """Put the test's own method back. Its body can look at it, as flushWarnings([self.test_x]) of Twisted does."""
+        name = getattr(test, "_testMethodName", "")
+        vars(test).pop(name, None)
+        if self.own_method is not None:
+            vars(test)[name] = self.own_method
+
+    def stopTest(self, test: unittest.TestCase) -> None:
+        self._unwatch(test)
+        self.returned = None
+        super().stopTest(test)
+
+    def never_awaited(self, coroutine: CoroutineType[Any, Any, Any]) -> None:
+        """unittest does not see a coroutine that nothing awaits. Python only prints a warning."""
+        # A test that records warnings, as assertWarns() does, expects this one. A mock of asyncio.run keeps its
+        # coroutine until some later garbage collection, which marks it first. That says nothing about a test.
+        recorded = _warnings._showwarnmsg_impl is not self.show_warning
+        if not (recorded or gc.is_finalized(coroutine) or _from_mock(coroutine)):
+            self._event("skip")
+        self.warn_never_awaited(coroutine)
+
+    def thread_ended(self, args: threading.ExceptHookArgs) -> None:
+        """unittest does not see an exception that ends another thread."""
+        if args.exc_type is not SystemExit:
+            expected = AssertionError if self.running is None else self.running.failureException
+            self._event("fail" if issubclass(args.exc_type, expected) else "error")
+        self.show_exception(args)
+
+    def _event(self, outcome: str) -> None:
+        """Count it for the test that runs or ran last. Before the first test, keep it for that one."""
+        if self.running is None:
+            self.early.append(outcome)
+        else:
+            self._record(self.running, outcome)
 
     def _record(self, test: unittest.TestCase, outcome: str) -> None:
         key = id(test)
@@ -160,7 +266,12 @@ class Result(unittest.TestResult):
             self.outcomes[key] = outcome
 
     def addSuccess(self, test: unittest.TestCase) -> None:
-        self._record(test, "pass")
+        # A coroutine that the test keeps gives no warning. Not isinstance(): that can run code of a lazy object.
+        # list() first: a thread of the test can still add attributes.
+        kept = [value for value in list(vars(test).values()) if type(value) is CoroutineType]
+        forgotten = any(_unstarted(value) and not _from_mock(value) for value in kept)
+        ran = self.awaited and not forgotten and not _unstarted(self.returned)
+        self._record(test, "pass" if ran else "skip")
         super().addSuccess(test)
 
     def addFailure(self, test: unittest.TestCase, err: _ErrInfo) -> None:
@@ -176,7 +287,9 @@ class Result(unittest.TestResult):
 
     def addSkip(self, test: unittest.TestCase, reason: str) -> None:
         if isinstance(cast(object, test), unittest.TestCase):
-            self._record(test, "skip")
+            # A skip inside subTest arrives with the subtest. It counts for the test around it.
+            owner = getattr(test, "test_case", None)
+            self._record(owner if isinstance(owner, unittest.TestCase) else test, "skip")
         else:
             self.fixture_skips += 1
         super().addSkip(test, reason)
@@ -217,6 +330,7 @@ def worker(path: Path, selectors: list[str]) -> int:
         return 2  # Overlapping selectors must not inflate test counts.
     expected_total = sum(sizes)
     result = Result()
+    result.watch()
     unittest.TestSuite(suites).run(result)
     if result.unexpectedSuccesses or "unexpected_success" in result.outcomes.values():
         return 2

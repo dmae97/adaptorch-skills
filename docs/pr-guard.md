@@ -18,6 +18,11 @@ Inspect uncommitted changes (staged, unstaged, and untracked count):
 python tools/pr_guard.py --repo . --working-tree
 ```
 
+With `--working-tree` the check also looks for keys and sensitive files in the staged versions,
+because `git commit` takes those. Add `--base` to compare with the merge base and to look in the
+commits' last version too. The check does not read each commit: a key that one commit adds and a
+later one removes stays in the history and is not reported.
+
 Cross-check an existing [evidence observation](evidence.md) against `HEAD`:
 
 ```sh
@@ -35,14 +40,15 @@ Useful flags:
 
 ## Structural checks and topology
 
-The advisor runs 7 transparent structural checks:
+The advisor runs 7 transparent structural checks. A moved or renamed file counts under both names:
+the old one with all its lines removed, the new one with the lines that differ.
 
-1. `secret-hygiene` — open-source credential regex scan (19 vendor rules) plus context-aware quoted/unquoted/Base64 high-entropy detection on added lines and sensitive file names (`.env`, `*.pem`, `*.key`, `*secrets*`, `*credentials*`).
+1. `secret-hygiene` — open-source credential regex scan (19 vendor rules) plus context-aware quoted/unquoted/Base64 high-entropy detection on added lines and sensitive file names (`.env`, `*.pem`, `*.key`, `*secrets*`, `*credentials*`). Workflow files and templates such as `.env.example` pass by name, and their added lines are scanned. A database address passes when its password is a plain variable, such as `${DB_PASSWORD}`, or a placeholder. One with a default, such as `${DB_PASSWORD:-secret}`, is reported.
 2. `diff-scope` — PR size bucket and optional `--max-pr-size` gate.
 3. `test-coverage-touch` — warns when source files change with no test files touched or with net test-line deletions alongside source edits (also escalates `SINGLE_PASS` to `SEQUENTIAL_CHECKLIST`).
 4. `ci-workflow-touch` — warns on `.github/workflows/*.yml`, `action.yml`, and CI config edits plus 6 stateful YAML supply-chain hazard rules (`workflow-pull-request-target`, `workflow-write-all-permissions`, `workflow-broad-write-permission`, `workflow-pr-target-head-checkout`, `workflow-unpinned-mutable-ref`, `workflow-script-injection`), elevating risk to `HIGH` when hazards are found.
 5. `module-blast-radius` — counts distinct code modules across all changed files.
-6. `diff-integrity` — warns on shallow clones, diffs exceeding the 4 MiB scan cap, or untracked files in working-tree mode (and escalates shallow/truncated diffs from `SINGLE_PASS`).
+6. `diff-integrity` — warns on shallow clones, diffs exceeding the 4 MiB scan cap, untracked files in working-tree mode, and runs without a base, which read only the last commit (and escalates shallow/truncated diffs from `SINGLE_PASS`).
 7. `execution-evidence` — classifies supplied `--evidence` via `tools/evidence.py`, flags `stale` if `recorded` or `current` differs from `HEAD`, and checks live `check_run` snapshot `diff_sha256` when inspecting a working tree or dirty checkout.
 
 It recommends one review topology (`SINGLE_PASS`, `SEQUENTIAL_CHECKLIST`,
